@@ -17,7 +17,9 @@ class Plane {
     this.z = z;
     this.yaw = yaw;
     this.pitch = 0;
-    this.roll = 0;
+    this.bank = 0; // bank used by the flight model (turns, lift)
+    this.axis = 0; // extra roll about the nose (A/D), does not turn
+    this.roll = 0; // total roll shown by the model, camera and instruments
     this.speed = C.START_SPEED;
     this.throttle = C.START_THROTTLE;
     this.vy = 0;
@@ -25,6 +27,22 @@ class Plane {
     this.stalled = false;
     this.fuel = 1.0;
     this.health = 100.0; // structural integrity; 0 means shot down
+    this.spinTime = 0; // time left in a barrel roll, seconds
+    this.spinTotal = 1;
+    this.spinDir = 1;
+    this.spinBase = 0;
+    this.spinDodge = false;
+  }
+
+  /** Q/E: a full 360° barrel roll about the nose, with a sideways drift. */
+  barrelRoll(dir, dodge = false) {
+    if (this.onGround || this.spinTime > 0) return false;
+    this.spinTotal = dodge ? C.BARREL_DODGE_TIME : TAU / C.BARREL_ROLL_RATE;
+    this.spinTime = this.spinTotal;
+    this.spinDir = dir < 0 ? -1 : 1;
+    this.spinBase = this.axis;
+    this.spinDodge = dodge;
+    return true;
   }
 
   get headingDeg() {
@@ -43,27 +61,61 @@ class Plane {
   }
 
   /** Advance the flight model. Returns "crash", "landed" or null. */
-  update(dt, rollIn, pitchIn, throttleIn, groundH, groundOk) {
+  update(dt, rollIn, pitchIn, throttleIn, groundH, groundOk, axialIn = 0) {
     if (SETTINGS.invertPitch) pitchIn = -pitchIn;
+    const ks = 2 ** ((SETTINGS.keySens - 50) / 58); // keyboard sensitivity, same curve as free-xwing
+    rollIn *= ks;
+    pitchIn *= ks;
+    axialIn *= ks;
     this.throttle = clamp(this.throttle + throttleIn * C.THROTTLE_RATE * dt, 0, 1);
 
-    // Bank: the stick rolls the plane, letting go levels the wings slowly
+    // Arrows bank and turn. A/D roll the plane about its nose without turning. Q/E is a barrel roll.
     const maxRoll = rad(C.MAX_ROLL);
-    if (this.onGround) this.roll *= Math.max(0, 1 - 6 * dt);
-    else if (rollIn) this.roll += rollIn * C.ROLL_RATE * dt;
-    else this.roll -= this.roll * 1.3 * dt;
-    this.roll = clamp(this.roll, -maxRoll, maxRoll);
+    const spinning = this.spinTime > 0;
+    if (this.onGround) {
+      this.bank *= Math.max(0, 1 - 6 * dt);
+      this.axis *= Math.max(0, 1 - 6 * dt);
+      this.spinTime = 0;
+    } else if (spinning) {
+      this.spinTime = Math.max(0, this.spinTime - dt);
+      const p = 1 - this.spinTime / this.spinTotal;
+      const ease = p * p * (3 - 2 * p); // smooth start and end of the roll
+      this.axis = this.spinBase + this.spinDir * TAU * ease;
+      if (this.spinDodge) {
+        const lat = this.spinDir * C.BARREL_DODGE_SPEED * Math.sin(Math.PI * p);
+        this.x += Math.cos(this.yaw) * lat * dt;
+        this.z -= Math.sin(this.yaw) * lat * dt;
+      }
+      if (this.spinTime <= 1e-9) {
+        this.spinTime = 0;
+        this.axis = this.spinBase;
+      }
+    } else {
+      if (rollIn) this.bank += rollIn * C.ROLL_RATE * dt;
+      else if (SETTINGS.autoLevel) this.bank -= this.bank * 1.3 * dt;
+      this.bank = clamp(this.bank, -maxRoll, maxRoll);
+      if (axialIn) this.axis += axialIn * C.AXIAL_ROLL_RATE * dt;
+      else if (SETTINGS.autoLevel) {
+        this.axis = mod(this.axis + Math.PI, TAU) - Math.PI;
+        this.axis -= this.axis * 1.3 * dt;
+      }
+      this.axis = mod(this.axis + Math.PI, TAU) - Math.PI;
+    }
+    this.roll = this.bank + this.axis;
 
-    // Pitch: the stick raises or lowers the nose, letting go eases it back level
+    // Pitch: no stop at the vertical, so a held key flies a complete loop; near level it settles.
     if (pitchIn) this.pitch += pitchIn * C.PITCH_RATE * dt;
-    else this.pitch -= this.pitch * 0.5 * dt;
+    else if (SETTINGS.autoLevel) {
+      const level = Math.round(this.pitch / (2 * Math.PI)) * (2 * Math.PI);
+      const d = this.pitch - level;
+      this.pitch -= d * 0.9 * dt;
+    }
     this.stalled = this.speed < C.STALL_SPEED && !this.onGround;
     if (this.stalled) this.pitch -= 0.7 * dt; // nose drops when the wings stop lifting
-    const maxPitch = rad(C.MAX_PITCH);
-    this.pitch = clamp(this.pitch, -maxPitch, maxPitch);
+    this.pitch = mod(this.pitch + Math.PI, TAU) - Math.PI;
     if (this.onGround) {
       // The nose can't go below the runway, and only lifts once fast enough to take off
-      this.pitch = this.speed >= C.TAKEOFF_SPEED ? Math.max(0, this.pitch) : 0;
+      this.pitch = this.speed >= C.TAKEOFF_SPEED ? clamp(this.pitch, 0, rad(45)) : 0;
     }
 
     // Speed: the engine pulls toward a target, climbing costs speed and diving gains it
@@ -84,12 +136,12 @@ class Plane {
 
     // Turning: banked wings turn the plane; on the ground the arrows steer
     if (this.onGround) this.yaw += rollIn * 0.6 * dt;
-    else this.yaw += ((GRAVITY * Math.tan(this.roll)) / Math.max(this.speed, 15)) * C.TURN_GAIN * dt;
+    else if (!spinning) this.yaw += ((GRAVITY * Math.tan(this.bank)) / Math.max(this.speed, 15)) * C.TURN_GAIN * dt;
     this.yaw = mod(this.yaw, TAU);
 
     // Vertical speed: along the nose, minus height lost in steep turns and when too slow
     const lift = clamp((this.speed - C.STALL_SPEED * 0.6) / (C.STALL_SPEED * 0.4), 0, 1);
-    this.vy = this.speed * Math.sin(this.pitch) - (1 - Math.cos(this.roll)) * 9 - (1 - lift) * 12;
+    this.vy = this.speed * Math.sin(this.pitch) - (1 - Math.cos(this.bank)) * 9 - (1 - lift) * 12;
     const horizontal = this.speed * Math.cos(this.pitch);
     this.x += Math.sin(this.yaw) * horizontal * dt;
     this.z += Math.cos(this.yaw) * horizontal * dt;

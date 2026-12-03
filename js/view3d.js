@@ -1,0 +1,819 @@
+// Three.js view of the Albas Libres simulation.
+// The flight model, world generation, weapons and HUD stay in the classic scripts;
+// this module only turns their state into a 3D scene, and keeps the 2D HUD camera
+// in sync so every existing screen element keeps pointing at the right place.
+
+import * as THREE from 'three';
+
+const Y_UP = new THREE.Vector3(0, 1, 0);
+
+/** An sRGB [r, g, b] (0..255) as a three.js colour in the renderer's working space. */
+function col(rgb) {
+  return new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+}
+
+function skyColor(rgb) {
+  return new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+}
+
+function tinted(color, look) {
+  const t = look.tint;
+  if (!t) return color;
+  return [color[0] * t[0], color[1] * t[1], color[2] * t[2]];
+}
+
+// --- Simple triangle-soup builder, for the scenery drawn in one draw call ---
+
+class Soup {
+  constructor() {
+    this.pos = [];
+    this.col = [];
+  }
+
+  tri(a, b, c, color) {
+    this.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    for (let k = 0; k < 3; k++) this.col.push(color.r, color.g, color.b);
+  }
+
+  quad(a, b, c, d, color) {
+    this.tri(a, b, c, color);
+    this.tri(a, c, d, color);
+  }
+
+  /** Axis-aligned box standing on y0; hx, hy, hz are half extents. */
+  box(cx, y0, cz, hx, hy, hz, color) {
+    const x0 = cx - hx, x1 = cx + hx, x2 = cz - hz, x3 = cz + hz, y1 = y0 + 2 * hy;
+    // top / bottom
+    this.quad([x0, y1, x2], [x0, y1, x3], [x1, y1, x3], [x1, y1, x2], color);
+    this.quad([x0, y0, x2], [x1, y0, x2], [x1, y0, x3], [x0, y0, x3], color);
+    // sides
+    this.quad([x0, y0, x2], [x0, y1, x2], [x1, y1, x2], [x1, y0, x2], color);
+    this.quad([x1, y0, x3], [x1, y1, x3], [x0, y1, x3], [x0, y0, x3], color);
+    this.quad([x0, y0, x3], [x0, y1, x3], [x0, y1, x2], [x0, y0, x2], color);
+    this.quad([x1, y0, x2], [x1, y1, x2], [x1, y1, x3], [x1, y0, x3], color);
+  }
+
+  /** Pyramid roof sitting on y0. */
+  pyramid(cx, y0, cz, radius, height, color) {
+    const apex = [cx, y0 + height, cz];
+    const corners = [[cx - radius, cz - radius], [cx + radius, cz - radius],
+      [cx + radius, cz + radius], [cx - radius, cz + radius]];
+    for (let k = 0; k < 4; k++) {
+      const a = corners[k], b = corners[(k + 1) % 4];
+      this.tri([a[0], y0, a[1]], [b[0], y0, b[1]], apex, color);
+    }
+  }
+
+  /** A cone with `sides` faces, from y0 up to y0 + height. */
+  cone(cx, y0, cz, radius, height, color, sides = 6) {
+    const apex = [cx, y0 + height, cz];
+    for (let k = 0; k < sides; k++) {
+      const a = (k / sides) * Math.PI * 2, b = ((k + 1) / sides) * Math.PI * 2;
+      this.tri([cx + Math.cos(a) * radius, y0, cz + Math.sin(a) * radius],
+        [cx + Math.cos(b) * radius, y0, cz + Math.sin(b) * radius], apex, color);
+    }
+  }
+
+  geometry() {
+    // Free-wing's world has x east, y up, z north, which is left-handed in three.js.
+    // Mirroring z into the scene keeps every distance and angle and gives three.js a
+    // right-handed world, so camera and models can use ordinary three.js maths.
+    for (let k = 2; k < this.pos.length; k += 3) this.pos[k] = -this.pos[k];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+  }
+}
+
+// --- Soft round sprite used by every particle ---
+
+function softTexture() {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.85)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** A pool of camera-facing points; colour and opacity are per particle. */
+class Particles {
+  constructor(capacity, additive) {
+    this.capacity = capacity;
+    this.count = 0;
+    this.positions = new Float32Array(capacity * 3);
+    this.colors = new Float32Array(capacity * 3);
+    this.sizes = new Float32Array(capacity);
+    this.alphas = new Float32Array(capacity);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.colors, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(this.sizes, 1).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.alphas, 1).setUsage(THREE.DynamicDrawUsage));
+    geo.setDrawRange(0, 0);
+    this.geometry = geo;
+    this.material = new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: softTexture() },
+        uScale: { value: 800 },
+      },
+      vertexShader: `
+        attribute float aSize;
+        attribute float aAlpha;
+        attribute vec3 color;
+        uniform float uScale;
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          vColor = color;
+          vAlpha = aAlpha;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = max(1.0, aSize * uScale / max(1.0, -mv.z));
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          vec4 tex = texture2D(uMap, gl_PointCoord);
+          if (tex.a < 0.02) discard;
+          gl_FragColor = vec4(vColor * tex.rgb, tex.a * vAlpha);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+    this.points = new THREE.Points(geo, this.material);
+    this.points.frustumCulled = false;
+    this.points.renderOrder = additive ? 3 : 2;
+  }
+
+  begin() {
+    this.count = 0;
+  }
+
+  add(x, y, z, size, color, alpha) {
+    if (this.count >= this.capacity) return;
+    const i = this.count++;
+    this.positions[i * 3] = x;
+    this.positions[i * 3 + 1] = y;
+    this.positions[i * 3 + 2] = z;
+    this.colors[i * 3] = color.r;
+    this.colors[i * 3 + 1] = color.g;
+    this.colors[i * 3 + 2] = color.b;
+    this.sizes[i] = size;
+    this.alphas[i] = alpha;
+  }
+
+  end() {
+    this.geometry.setDrawRange(0, this.count);
+    this.geometry.attributes.position.needsUpdate = true;
+    this.geometry.attributes.color.needsUpdate = true;
+    this.geometry.attributes.aSize.needsUpdate = true;
+    this.geometry.attributes.aAlpha.needsUpdate = true;
+  }
+}
+
+// --- The view itself ---
+
+export class View3D {
+  constructor(renderer) {
+    this.renderer = renderer;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(47, 1, 0.5, 60000);
+    this.camera.rotation.order = 'YXZ';
+    this.world = null;
+    this.look = null;
+    this.targets = null;
+    this.origin = [NaN, NaN];
+    this.decorOrigin = [NaN, NaN];
+
+    this.buildLights();
+    this.buildSky();
+    this.buildTerrain();
+    this.buildDecor();
+    this.buildRunway();
+    this.buildTargets();
+    this.buildPlane();
+    this.buildProjectiles();
+    this.buildParticles();
+  }
+
+  // --- Setup ---
+
+  buildLights() {
+    this.sun = new THREE.DirectionalLight(0xffffff, 2.0);
+    this.sun.position.set(0.45, 1, 0.35);
+    this.hemi = new THREE.HemisphereLight(0x9fbfe8, 0x40483c, 1.1);
+    this.scene.add(this.sun, this.hemi);
+  }
+
+  buildSky() {
+    const geo = new THREE.SphereGeometry(26000, 48, 24);
+    const colors = new Float32Array(geo.attributes.position.count * 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    this.skyMaterial = new THREE.MeshBasicMaterial({
+      vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false,
+    });
+    this.sky = new THREE.Mesh(geo, this.skyMaterial);
+    this.sky.frustumCulled = false;
+    this.sky.renderOrder = -10;
+    this.skyGroup = new THREE.Group();
+    this.skyGroup.add(this.sky);
+
+    // Stars, only on a clear night
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+    this.starMaterial = new THREE.PointsMaterial({
+      color: 0xdfe8ff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.9,
+      depthWrite: false, fog: false,
+    });
+    this.stars = new THREE.Points(starGeo, this.starMaterial);
+    this.stars.frustumCulled = false;
+    this.skyGroup.add(this.stars);
+    this.scene.add(this.skyGroup);
+  }
+
+  buildTerrain() {
+    this.terrainGeometry = new THREE.BufferGeometry();
+    this.terrainMaterial = new THREE.MeshLambertMaterial({
+      vertexColors: true, side: THREE.DoubleSide,
+    });
+    this.terrain = new THREE.Mesh(this.terrainGeometry, this.terrainMaterial);
+    this.terrain.frustumCulled = false;
+    this.terrain.renderOrder = -1;
+    this.scene.add(this.terrain);
+  }
+
+  buildDecor() {
+    this.decorGeometry = new THREE.BufferGeometry();
+    this.decorMaterial = new THREE.MeshLambertMaterial({
+      vertexColors: true, side: THREE.DoubleSide,
+    });
+    this.decor = new THREE.Mesh(this.decorGeometry, this.decorMaterial);
+    this.decor.frustumCulled = false;
+    this.scene.add(this.decor);
+
+    this.cloudMaterial = new THREE.PointsMaterial({
+      map: softTexture(), color: 0xffffff, size: 95, sizeAttenuation: true,
+      transparent: true, opacity: 0.5, depthWrite: false, fog: true,
+    });
+    this.clouds = new THREE.Points(new THREE.BufferGeometry(), this.cloudMaterial);
+    this.clouds.frustumCulled = false;
+    this.scene.add(this.clouds);
+  }
+
+  buildRunway() {
+    this.runwayGroup = new THREE.Group();
+    this.runwayGroup.visible = false;
+    this.scene.add(this.runwayGroup);
+  }
+
+  buildTargets() {
+    this.targetGroup = new THREE.Group();
+    this.scene.add(this.targetGroup);
+  }
+
+  buildPlane() {
+    const g = new THREE.Group();
+    const body = col([138, 145, 148]);
+    const dark = col([74, 80, 82]);
+    const glass = col([40, 62, 78]);
+
+    const mat = (color) => new THREE.MeshLambertMaterial({ color });
+
+    const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.05, 11, 12), mat(body));
+    fuselage.rotation.x = Math.PI / 2;
+    g.add(fuselage);
+
+    // The model points along -Z, which is where a three.js object looks by default.
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(1.15, 14, 10), mat(body));
+    nose.position.z = -5.4;
+    nose.scale.set(1, 0.95, 1.35);
+    g.add(nose);
+
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.55, 3.6), mat(body));
+    wing.position.set(0, 0.35, 0.5);
+    g.add(wing);
+
+    const wingtipL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 3.0), mat(dark));
+    wingtipL.position.set(-8.6, -0.05, 0.5);
+    g.add(wingtipL);
+    const wingtipR = wingtipL.clone();
+    wingtipR.position.x = 8.6;
+    g.add(wingtipR);
+
+    const tailPlane = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.45, 1.9), mat(body));
+    tailPlane.position.set(0, 1.0, 5.0);
+    g.add(tailPlane);
+
+    for (const side of [-1, 1]) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.6, 1.9), mat(body));
+      fin.position.set(side * 3.5, 2.1, 5.0);
+      fin.rotation.z = side * 0.18;
+      g.add(fin);
+
+      const engine = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.95, 4.4, 10), mat(body));
+      engine.rotation.x = Math.PI / 2;
+      engine.position.set(side * 2.55, 1.25, 1.8);
+      g.add(engine);
+
+      const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.4, 10), mat(dark));
+      intake.rotation.x = Math.PI / 2;
+      intake.position.set(side * 2.55, 1.25, -0.55);
+      g.add(intake);
+
+      const gear = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 2.0), mat(dark));
+      gear.position.set(side * 2.2, -1.15, -0.6);
+      g.add(gear);
+    }
+
+    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), mat(glass));
+    cockpit.position.set(0, 1.05, -3.3);
+    cockpit.scale.set(1, 0.8, 1.9);
+    g.add(cockpit);
+
+    const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 3.4, 7), mat(dark));
+    gun.rotation.x = Math.PI / 2;
+    gun.position.set(0, -0.75, -6.0);
+    g.add(gun);
+
+    this.storeMeshes = [];
+    const storeSpots = [
+      [-2.6, 0.5], [-4.2, 0.5], [-5.8, 0.5],
+      [2.6, 0.5], [4.2, 0.5], [5.8, 0.5],
+    ];
+    for (const [x, z] of storeSpots) {
+      const isBomb = Math.abs(x) > 5.2;
+      const store = new THREE.Mesh(
+        isBomb ? new THREE.SphereGeometry(0.55, 8, 6) : new THREE.CylinderGeometry(0.28, 0.28, 2.6, 7),
+        mat(dark));
+      store.rotation.x = Math.PI / 2;
+      store.position.set(x, -0.45, z);
+      g.add(store);
+      this.storeMeshes.push(store);
+    }
+
+    // Navigation lights
+    this.navLights = [];
+    for (const [side, color] of [[-1, 0xff3c32], [1, 0x3cff6e]]) {
+      const light = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 5),
+        new THREE.MeshBasicMaterial({ color }));
+      light.position.set(side * 8.8, 0.55, 0.5);
+      g.add(light);
+      this.navLights.push(light);
+    }
+
+    this.plane = g;
+    this.scene.add(g);
+  }
+
+  buildProjectiles() {
+    this.projectileGroup = new THREE.Group();
+    this.scene.add(this.projectileGroup);
+    this.projectilePool = [];
+    const geo = new THREE.CylinderGeometry(0.22, 0.22, 3.0, 6);
+    const mat = new THREE.MeshLambertMaterial({ color: 0xd8d2c4 });
+    const bombMat = new THREE.MeshLambertMaterial({ color: 0x4c5044 });
+    const bombGeo = new THREE.SphereGeometry(0.6, 8, 6);
+    for (let k = 0; k < 64; k++) {
+      const mesh = new THREE.Mesh(k % 3 === 0 ? bombGeo : geo, k % 3 === 0 ? bombMat : mat);
+      mesh.visible = false;
+      this.projectileGroup.add(mesh);
+      this.projectilePool.push(mesh);
+    }
+  }
+
+  buildParticles() {
+    this.smoke = new Particles(2600, false);
+    this.fire = new Particles(1800, true);
+    this.scene.add(this.smoke.points, this.fire.points);
+  }
+
+  // --- Per-world state ---
+
+  /** Point everything at the game's current world and look. */
+  reset(game) {
+    this.world = game.world;
+    this.look = game.world.look;
+    this.origin = [NaN, NaN];
+    this.decorOrigin = [NaN, NaN];
+    this.originRadius = 0;
+    this.decorRadius = 0;
+    this.targets = null;
+    this.applyLook(this.look);
+    this.buildRunwayMesh(game.world);
+  }
+
+  applyLook(look) {
+    const haze = skyColor(look.haze);
+    const skyTop = skyColor(look.skyTop);
+    // Sky dome: a vertical gradient from the horizon haze to the zenith colour
+    const geo = this.sky.geometry;
+    const pos = geo.attributes.position;
+    const colors = geo.attributes.color;
+    const c = new THREE.Color();
+    for (let k = 0; k < pos.count; k++) {
+      const y = pos.getY(k) / 26000;
+      const t = Math.pow(THREE.MathUtils.clamp(y * 1.35 + 0.06, 0, 1), 0.55);
+      c.copy(haze).lerp(skyTop, t);
+      colors.setXYZ(k, c.r, c.g, c.b);
+    }
+    colors.needsUpdate = true;
+
+    this.scene.fog = new THREE.Fog(haze.getHex(), look.fogStart, look.far);
+
+    const tint = look.tint ? look.tint.map((v) => Math.min(255, 255 * v)) : null;
+    const sunColor = tint ? tint : [255, 248, 234];
+    this.sun.color.copy(skyColor(sunColor));
+    this.sun.intensity = look.night ? 0.28 : (look.rain ? 1.1 : 2.0);
+    this.hemi.color.copy(skyTop);
+    this.hemi.groundColor.copy(haze);
+    this.hemi.intensity = look.night ? 0.45 : 1.15;
+    this.cloudMaterial.opacity = look.night ? 0.22 : (look.rain ? 0.5 : 0.42);
+
+    // Stars
+    if (look.stars && look.stars.length) {
+      const positions = new Float32Array(look.stars.length * 3);
+      look.stars.forEach(([az, slope, brightness], k) => {
+        const el = Math.atan(slope);
+        const r = 24000;
+        positions[k * 3] = Math.sin(az) * Math.cos(el) * r;
+        positions[k * 3 + 1] = Math.sin(el) * r;
+        positions[k * 3 + 2] = Math.cos(az) * Math.cos(el) * r;
+      });
+      this.stars.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      this.stars.visible = true;
+    } else {
+      this.stars.visible = false;
+    }
+  }
+
+  buildRunwayMesh(world) {
+    while (this.runwayGroup.children.length) {
+      const child = this.runwayGroup.children.pop();
+      child.geometry.dispose();
+      child.material.dispose();
+    }
+    const rw = world.runway;
+    const asphalt = new THREE.MeshLambertMaterial({ color: 0x3b3d40 });
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(rw.width, rw.length), asphalt);
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.set(rw.x, rw.y + 0.35, -rw.z);
+    this.runwayGroup.add(strip);
+
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xd9d7cc });
+    for (let k = 0; k < 18; k++) {
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 34), lineMat);
+      line.rotation.x = -Math.PI / 2;
+      line.position.set(rw.x, rw.y + 0.5, -(rw.z - rw.length / 2 + 60 + k * 75));
+      this.runwayGroup.add(line);
+    }
+    // threshold bars at each end
+    for (const end of [-1, 1]) {
+      for (let k = -4; k <= 4; k++) {
+        const bar = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 22), lineMat);
+        bar.rotation.x = -Math.PI / 2;
+        bar.position.set(rw.x + k * 4.6, rw.y + 0.5, -(rw.z + end * (rw.length / 2 - 34)));
+        this.runwayGroup.add(bar);
+      }
+    }
+    this.runwayGroup.visible = true;
+  }
+
+  // --- Terrain and scenery, rebuilt when the plane crosses a tile ---
+
+  updateTerrain(world, look, cam) {
+    const size = world.size;
+    const radius = look.radius;
+    const oi = Math.floor(cam.x / size) - radius;
+    const oj = Math.floor(cam.z / size) - radius;
+    if (oi === this.origin[0] && oj === this.origin[1] && radius === this.originRadius) return;
+    this.origin = [oi, oj];
+    this.originRadius = radius;
+
+    const n = radius * 2 + 1;
+    const vertexCount = n * n * 6;
+    const positions = new Float32Array(vertexCount * 3);
+    const colors = new Float32Array(vertexCount * 3);
+    let v = 0;
+    const put = (x, y, z, c) => {
+      positions[v * 3] = x;
+      positions[v * 3 + 1] = y;
+      positions[v * 3 + 2] = -z; // mirror z: free-wing is left-handed, three.js is right-handed
+      colors[v * 3] = c.r;
+      colors[v * 3 + 1] = c.g;
+      colors[v * 3 + 2] = c.b;
+      v++;
+    };
+
+    for (let a = 0; a < n; a++) {
+      for (let b = 0; b < n; b++) {
+        const i = oi + a, j = oj + b;
+        const tile = world.tile(i, j);
+        const base = tile.kind === 'water' ? world.sc.water : tile.color;
+        const c = col(tinted(base, look));
+        const x0 = i * size, x1 = x0 + size;
+        const z0 = j * size, z1 = z0 + size;
+        const h00 = world.corner(i, j), h10 = world.corner(i + 1, j);
+        const h01 = world.corner(i, j + 1), h11 = world.corner(i + 1, j + 1);
+        put(x0, h00, z0, c); put(x0, h01, z1, c); put(x1, h10, z0, c);
+        put(x1, h10, z0, c); put(x0, h01, z1, c); put(x1, h11, z1, c);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    this.terrain.geometry.dispose();
+    this.terrain.geometry = geo;
+  }
+
+  updateDecor(world, look, cam) {
+    const size = world.size;
+    const radius = Math.min(look.radius, 9);
+    const oi = Math.floor(cam.x / size) - radius;
+    const oj = Math.floor(cam.z / size) - radius;
+    if (oi === this.decorOrigin[0] && oj === this.decorOrigin[1] && radius === this.decorRadius) return;
+    this.decorOrigin = [oi, oj];
+    this.decorRadius = radius;
+
+    const soup = new Soup();
+    const cloudPositions = [];
+    const trunk = col(tinted([86, 66, 46], look));
+    const n = radius * 2 + 1;
+    let budget = 2600;
+
+    for (let a = 0; a < n; a++) {
+      for (let b = 0; b < n; b++) {
+        const tile = world.tile(oi + a, oj + b);
+        for (const obj of tile.objects) {
+          if (obj.kind === 'cloud') {
+            if (obj.x * obj.x + obj.z * obj.z < 42000 * 42000) {
+              for (const [px, py, pz] of obj.puffs) {
+                cloudPositions.push(obj.x + px, obj.y + py, -(obj.z + pz));
+              }
+            }
+            continue;
+          }
+          if (budget <= 0) continue;
+          budget--;
+          if (obj.kind === 'tree') {
+            const c = col(tinted(obj.color, look));
+            soup.box(obj.x, obj.y, obj.z, 0.4, obj.height * 0.22, 0.4, trunk);
+            if (obj.pine) {
+              soup.cone(obj.x, obj.y + obj.height * 0.22, obj.z, obj.radius, obj.height * 0.82, c, 7);
+            } else {
+              soup.cone(obj.x, obj.y + obj.height * 0.3, obj.z, obj.radius, obj.height * 0.55, c, 7);
+              soup.cone(obj.x, obj.y + obj.height * 0.6, obj.z, obj.radius * 0.65, obj.height * 0.45, c, 7);
+            }
+          } else if (obj.kind === 'house') {
+            const hx = obj.alongX ? obj.halfLen : obj.halfWid;
+            const hz = obj.alongX ? obj.halfWid : obj.halfLen;
+            soup.box(obj.x, obj.y, obj.z, hx, obj.height / 2, hz, col(tinted(obj.wallColor, look)));
+            soup.pyramid(obj.x, obj.y + obj.height, obj.z, Math.hypot(hx, hz) * 1.12,
+              obj.roof, col(tinted(obj.roofColor, look)));
+          }
+        }
+      }
+    }
+
+    this.decor.geometry.dispose();
+    this.decor.geometry = soup.geometry();
+
+    const cloudGeo = new THREE.BufferGeometry();
+    cloudGeo.setAttribute('position', new THREE.Float32BufferAttribute(cloudPositions, 3));
+    this.clouds.geometry.dispose();
+    this.clouds.geometry = cloudGeo;
+  }
+
+  // --- Targets and the runway ---
+
+  updateTargets(game) {
+    const world = game.world;
+    if (this.targets === world.targets) {
+      const darken = (obj) => {
+        if (obj.material && obj.material.color) obj.material.color.setHex(0x2a2622);
+        for (const child of obj.children) darken(child);
+      };
+      for (const entry of this.targetGroup.children) {
+        const target = entry.userData.target;
+        entry.visible = target.alive || target.burn > 0;
+        if (!target.alive && target.burn > 0) darken(entry);
+      }
+      return;
+    }
+    this.targets = world.targets;
+    while (this.targetGroup.children.length) {
+      const child = this.targetGroup.children.pop();
+      child.geometry.dispose();
+      child.material.dispose();
+    }
+    const look = world.look;
+    for (const target of world.targets) {
+      const mesh = this.targetMesh(target, look);
+      mesh.userData.target = target;
+      this.targetGroup.add(mesh);
+    }
+  }
+
+  targetMesh(t, look) {
+    const color = col(tinted(t.color, look));
+    const mat = new THREE.MeshLambertMaterial({ color });
+    let geo;
+    const r = t.radius, h = t.height;
+    switch (t.kind) {
+      case 'storage':
+      case 'depot':
+        geo = new THREE.CylinderGeometry(r, r, h, 12);
+        break;
+      case 'column':
+      case 'flare':
+        geo = new THREE.CylinderGeometry(r * 0.55, r * 0.75, h, 8);
+        break;
+      case 'tower':
+        geo = new THREE.BoxGeometry(1.6, h, 1.6);
+        break;
+      case 'derrick':
+        geo = new THREE.BoxGeometry(2.4, h, 2.4);
+        break;
+      case 'radar': {
+        const group = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 4, 8), mat);
+        base.position.y = 2;
+        const dish = new THREE.Mesh(new THREE.BoxGeometry(7, 4.4, 0.5), mat);
+        dish.position.y = 7.4;
+        dish.rotation.x = -0.35;
+        group.add(base, dish);
+        group.position.set(t.x, t.y, -t.z);
+        return group;
+      }
+      case 'aaa':
+        geo = new THREE.BoxGeometry(r * 2, h, r * 2);
+        break;
+      case 'sam':
+        geo = new THREE.BoxGeometry(r * 2, h * 0.7, r * 2.6);
+        break;
+      default:
+        geo = new THREE.BoxGeometry(r * 2, h, r * (t.alongX ? 2 : 1.2));
+    }
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(t.x, t.y + h / 2, -t.z);
+    if (t.alongX === false) mesh.rotation.y = Math.PI / 2;
+    return mesh;
+  }
+
+  // --- The plane, its stores and the weapons in flight ---
+
+  syncPlane(game) {
+    const p = game.plane;
+    this.plane.visible = game.state !== 'crashed';
+    this.plane.position.set(p.x, p.y, -p.z);
+    this.bodyQuaternion(this.plane.quaternion, p.yaw, p.pitch, p.roll);
+
+    const stores = game.stores();
+    this.storeMeshes.forEach((mesh, k) => { mesh.visible = stores[k]; });
+
+    const night = this.look && this.look.night;
+    for (const light of this.navLights) light.visible = Boolean(night);
+  }
+
+  /** Orientation in the mirrored world for anything modelled nose-first along -Z. */
+  bodyQuaternion(target, yaw, pitch, roll) {
+    const cp = Math.cos(pitch);
+    const forward = new THREE.Vector3(Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
+    const right0 = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
+    const up0 = new THREE.Vector3().crossVectors(right0, forward).normalize();
+    const cr = Math.cos(roll), sr = Math.sin(roll);
+    const right = right0.clone().multiplyScalar(cr).addScaledVector(up0, -sr);
+    const up = right0.clone().multiplyScalar(sr).addScaledVector(up0, cr);
+    const back = forward.clone().negate();
+    return target.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, back));
+  }
+
+  syncProjectiles(game) {
+    const list = game.launcher.missiles.concat(game.bombs.bombs, game.rockets.rockets,
+      game.defenses.missiles, game.defenses.flares);
+    let used = 0;
+    for (const item of list) {
+      if (used >= this.projectilePool.length) break;
+      const mesh = this.projectilePool[used++];
+      mesh.visible = true;
+      mesh.position.set(item.pos[0], item.pos[1], -item.pos[2]);
+      const v = new THREE.Vector3(item.vel[0], item.vel[1], -item.vel[2]);
+      if (v.lengthSq() > 0.001) {
+        mesh.quaternion.setFromUnitVectors(Y_UP, v.normalize());
+      }
+    }
+    for (let k = used; k < this.projectilePool.length; k++) this.projectilePool[k].visible = false;
+  }
+
+  syncParticles(game) {
+    const effects = game.effects;
+    const look = this.look;
+    const tint = look && look.tint ? look.tint : [1, 1, 1];
+    const haze = look ? look.haze : [180, 190, 200];
+    const fogStart = look ? look.fogStart : 350;
+    const far = look ? look.far : 1200;
+    const fogMix = (x, z) => {
+      const d = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
+      return THREE.MathUtils.clamp((d - fogStart) / Math.max(1, far - fogStart), 0, 0.85);
+    };
+    const smoke = this.smoke, fire = this.fire;
+    smoke.begin();
+    fire.begin();
+
+    for (const s of effects.smoke) {
+      const t = s[4] / s[5];
+      if (t >= 1) continue;
+      const f = fogMix(s[0], -s[2]);
+      const c = col([s[7][0] * tint[0] * (1 - f) + haze[0] * f,
+        s[7][1] * tint[1] * (1 - f) + haze[1] * f,
+        s[7][2] * tint[2] * (1 - f) + haze[2] * f]);
+      smoke.add(s[0], s[1], -s[2], s[6] * 2 * (0.55 + t), c, 0.5 * (1 - t));
+    }
+
+    for (const f of effects.fire) {
+      const t = f[3] / f[4];
+      if (t >= 1) continue;
+      const outer = [255 - 65 * t, 150 - 90 * t, 40 - 10 * t];
+      const c = col(outer);
+      fire.add(f[0], f[1], -f[2], f[5] * 2 * (0.5 + 0.9 * t), c, 0.85 * (1 - t));
+      if (f[4] > 0.3) { // explosion flame: a hot core
+        fire.add(f[0], f[1], -f[2], f[5] * 1.1 * (0.4 + t), col([255, 246, 190]), 0.7 * (1 - t));
+      }
+    }
+
+    for (const d of effects.debris) {
+      const t = d[6] / d[7];
+      if (t >= 1) continue;
+      const c = t < 0.4 ? col([255, 170, 60]) : col([40, 38, 36]);
+      smoke.add(d[0], d[1], -d[2], Math.max(0.6, d[8] * 2), c, 1 - t);
+    }
+
+    // GAU-8 tracers
+    for (const b of game.gun.bullets) {
+      if (b[6] > C.GUN_LIFE) continue;
+      fire.add(b[0], b[1], -b[2], 1.6, col([255, 228, 150]), 0.85);
+    }
+
+    // Flak from the air defences
+    for (const shell of game.defenses.shells) {
+      fire.add(shell[0], shell[1], -shell[2], 1.4, col([255, 190, 90]), 0.8);
+    }
+
+    smoke.end();
+    fire.end();
+  }
+
+  // --- Camera ---
+
+  syncCamera(cam) {
+    this.camera.position.set(cam.x, cam.y, -cam.z);
+    this.bodyQuaternion(this.camera.quaternion, cam.yaw, cam.pitch, cam.roll);
+
+    const height = C.HEIGHT;
+    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan((height / 2) / cam.focal));
+    this.camera.aspect = C.WIDTH / C.HEIGHT;
+    this.camera.updateProjectionMatrix();
+
+    const scale = cam.focal * this.dpr;
+    this.smoke.material.uniforms.uScale.value = scale;
+    this.fire.material.uniforms.uScale.value = scale;
+  }
+
+  // --- Frame ---
+
+  render(game) {
+    if (game.world !== this.world || game.world.look !== this.look) this.reset(game);
+    this.syncCamera(game.camera);
+    this.skyGroup.position.copy(this.camera.position);
+
+    const cam = game.camera;
+    this.updateTerrain(game.world, this.look, cam);
+    this.updateDecor(game.world, this.look, cam);
+    this.updateTargets(game);
+    this.syncPlane(game);
+    this.syncProjectiles(game);
+    this.syncParticles(game);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  resize(width, height) {
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  }
+}

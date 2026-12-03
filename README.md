@@ -20,14 +20,17 @@ En la pantalla de título eliges el escenario con **1**, **2** o **3** (o con la
 | Tecla | Acción |
 |---|---|
 | Flecha abajo / arriba | Subir / bajar el morro (como un joystick; se puede invertir en Opciones) |
-| Flecha izquierda / derecha | Alabear: al ladearse, el avión gira |
+| Flecha izquierda / derecha | Girar: el avión se ladera y vira |
+| A / D | Girar el avión sobre su eje (sin virar); al soltar vuelve a nivel si «Estabilizar al soltar» está activo |
+| Q / E | Tonel de esquiva de 360° con deriva lateral, más suave y amplio |
 | W / S | Más / menos motor (en tierra, S frena) |
 | Espacio (mantener) | Cañón GAU-8 |
 | M | Disparar el arma secundaria |
 | X | Cambiar de arma secundaria: Maverick, bombas Mk-82, cohetes Hydra |
 | Tab | Cambiar de blanco fijado |
 | F | Soltar bengalas |
-| C | Cambiar entre la cámara de persecución y la cámara de arma |
+| C | Vista del objetivo que tienes en el radar (pulsa otra vez para volver) |
+| V | Vista frontal: la cámara se coloca delante del avión y mira hacia atrás |
 | I | Mostrar u ocultar instrumentos, radar y minimapa |
 | N | Activar o silenciar el sonido |
 | O | Opciones (en el título y en pausa) |
@@ -69,7 +72,7 @@ Aterriza en la pista y frena hasta pararte: se llenan el depósito, las armas y 
 
 ## Opciones
 
-Dificultad, volumen, eje de cabeceo, distancia de visión, momento del día (día, atardecer, noche), clima (despejado, niebla, lluvia), pantalla completa, instrumentos y **efecto monitor CRT**. Se guardan en el `localStorage` del navegador.
+Dificultad, volumen, sensibilidad del teclado, estabilizar al soltar, eje de cabeceo, distancia de visión, momento del día (día, atardecer, noche), clima (despejado, niebla, lluvia), pantalla completa, instrumentos y **efecto monitor CRT**. Se guardan en el `localStorage` del navegador.
 
 ## Código
 

@@ -85,7 +85,6 @@ class Game {
     const [x, z, yaw] = atStart ? [rw.x, rw.z - rw.length / 2, 0] : [p.x, p.z, p.yaw];
     const altitude = Math.max(world.sc.startAltitude, world.height(x, z) + 150);
     p.reset(x, z, yaw, altitude);
-    this.camYaw = yaw;
     this.gun = new Gun();
     this.launcher = new Launcher();
     this.bombs = new Bombs();
@@ -171,8 +170,11 @@ class Game {
           this.defenses.dropFlares(this.plane, this.effects);
           this.sound.play("flare", 0.7);
         }
-      } else if (code === "KeyC") this.cycleCamera();
-      else if (code === "KeyX") {
+      } else if (code === "KeyC") this.toggleView("target");
+      else if (code === "KeyV") this.toggleView("front");
+      else if (code === "KeyQ" || code === "KeyE") {
+        if (this.plane.barrelRoll(code === "KeyQ" ? -1 : 1, true)) this.sound.play("wind", 0.5);
+      } else if (code === "KeyX") {
         this.secondary = (this.secondary + 1) % SECONDARY.length;
         this.say(`Arma: ${SECONDARY[this.secondary][1]}`, 1.5);
       } else if (code === "Tab") this.cycleLock();
@@ -232,6 +234,62 @@ class Game {
     return this.launcher.missiles.concat(this.bombs.bombs, this.rockets.rockets);
   }
 
+  /** What the radar has selected: the locked target, or the first contact. */
+  viewTarget() {
+    if (this.locked && this.locked.alive) return this.locked;
+    return this.nearby.find((t) => t.alive) || null;
+  }
+
+  /** C / V: target view, front view, or back to the chase camera. */
+  toggleView(mode) {
+    if (mode === "target" && !this.viewTarget()) {
+      this.cameraMode = "chase";
+      this.say("Sin objetivo en el radar", 1.5);
+      return;
+    }
+    this.cameraMode = this.cameraMode === mode ? "chase" : mode;
+    this.say(this.cameraMode === "target" ? "Vista objetivo"
+      : this.cameraMode === "front" ? "Vista frontal" : "Cámara de persecución", 1.3);
+  }
+
+  /** Camera in front of the plane, looking back at it. */
+  frontCamera() {
+    const p = this.plane, cam = this.camera;
+    const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
+    const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
+    const cr = Math.cos(p.roll), sr = Math.sin(p.roll);
+    const fx = sy * cp, fy = sp, fz = cy * cp;
+    const ux = cy * sr - sy * cr * sp;
+    const uy = cr * cp;
+    const uz = -sy * sr - cy * cr * sp;
+    const D = 48, H = 8;
+    cam.x = p.x + fx * D + ux * H;
+    cam.y = p.y + fy * D + uy * H;
+    cam.z = p.z + fz * D + uz * H;
+    cam.y = Math.max(this.world.height(cam.x, cam.z) + 3, cam.y);
+    cam.yaw = p.yaw + Math.PI;
+    cam.pitch = -p.pitch - Math.atan2(H, D);
+    cam.roll = -p.roll;
+  }
+
+  /** Camera beyond the radar contact, looking back at it. */
+  targetCamera() {
+    const t = this.viewTarget();
+    if (!t) return;
+    const cam = this.camera, p = this.plane;
+    const [tx, ty, tz] = t.center;
+    const ang = Math.atan2(p.x - tx, p.z - tz); // target → player
+    const R = Math.max(70, (t.radius || 8) * 8);
+    cam.x = tx - Math.sin(ang) * R;
+    cam.z = tz - Math.cos(ang) * R;
+    cam.y = ty + Math.max(18, (t.height || 10) * 3);
+    cam.y = Math.max(this.world.height(cam.x, cam.z) + 4, cam.y);
+    const dx = tx - cam.x, dz = tz - cam.z;
+    cam.yaw = Math.atan2(dx, dz);
+    cam.pitch = Math.atan2(ty - cam.y, Math.hypot(dx, dz));
+    cam.roll = 0;
+  }
+
   cycleCamera() {
     const modes = CAMERAS.map(([m]) => m);
     let mode = modes[(modes.indexOf(this.cameraMode) + 1) % modes.length];
@@ -265,7 +323,7 @@ class Game {
 
   // --- Update ---
 
-  update(dt, roll = 0, pitch = 0, throttle = 0, fire = false) {
+  update(dt, roll = 0, pitch = 0, throttle = 0, fire = false, axial = 0) {
     if (this.state === PAUSED || (this.state === OPTIONS && this.menuReturn === PAUSED)) return;
     this.time += dt;
     this.messageTime = Math.max(0, this.messageTime - dt);
@@ -274,7 +332,7 @@ class Game {
       this.fly(dt, this.plane.roll > -0.3 ? -1 : 0, 0, 0);
       this.plane.y = Math.max(this.plane.y, this.world.height(this.plane.x, this.plane.z) + 150);
     } else if (this.state === FLYING) {
-      this.fly(dt, roll, pitch, throttle);
+      this.fly(dt, roll, pitch, throttle, axial);
       if (this.nextMissionIn === null) this.missionTime += dt;
       else {
         this.nextMissionIn -= dt;
@@ -385,11 +443,11 @@ class Game {
     }
   }
 
-  fly(dt, roll, pitch, throttle) {
+  fly(dt, roll, pitch, throttle, axial = 0) {
     const p = this.plane, world = this.world;
     const ground = world.height(p.x, p.z);
     const groundOk = world.kindAt(p.x, p.z) !== "water" && world.slope(p.x, p.z) < 0.15;
-    let event = p.update(dt, roll, pitch, throttle, ground, groundOk);
+    let event = p.update(dt, roll, pitch, throttle, ground, groundOk, axial);
     if (event !== "crash" && (this.hitsTerrain() || world.collides(p.x, p.y, p.z))) event = "crash";
     if (event === "crash") this.crash();
     else if (event === "landed") {
@@ -535,7 +593,11 @@ class Game {
   updateCamera(dt) {
     let mode = [FLYING, PAUSED, CRASHED].includes(this.state) ? this.cameraMode : "chase";
     if (mode === "weapon" && !this.weaponCamera(dt)) mode = this.cameraMode = "chase";
-    if (mode !== "weapon") this.chaseCamera(dt);
+    if (mode === "target") {
+      if (!this.viewTarget()) mode = this.cameraMode = "chase";
+      else this.targetCamera();
+    } else if (mode === "front") this.frontCamera();
+    else if (mode !== "weapon") this.chaseCamera(dt);
     const cam = this.camera;
     cam.focal = cam.baseFocal * (1 - C.BURST_FOV * this.burst); // the view widens at full speed
     if (this.shake > 0.02) {
@@ -574,20 +636,33 @@ class Game {
     return this.watchHold > 0; // the camera stays where it was, looking at the explosion
   }
 
-  /** Follow behind the plane, lagging a little in turns and tilting with its bank. */
+  /** Follow behind the plane in its own frame, so loops and barrel rolls stay centred. */
   chaseCamera(dt) {
     const p = this.plane, cam = this.camera;
-    const diff = mod(p.yaw - this.camYaw + Math.PI, TAU) - Math.PI;
-    this.camYaw = mod(this.camYaw + diff * Math.min(1, C.CAM_YAW_LAG * dt), TAU);
-    const followPitch = p.pitch * 0.6;
-    const back = C.CAM_DISTANCE * Math.cos(followPitch);
-    cam.x = p.x - Math.sin(this.camYaw) * back;
-    cam.z = p.z - Math.cos(this.camYaw) * back;
+    const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
+    const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
+    const cr = Math.cos(p.roll), sr = Math.sin(p.roll);
+    // Nose and body axes in world coordinates (x east, y up, z north)
+    const fx = sy * cp, fy = sp, fz = cy * cp;
+    const r0x = cy, r0z = -sy; // right before roll
+    const u0x = -sp * sy, u0y = cp, u0z = -sp * cy; // up before roll
+    const rx = r0x * cr - u0x * sr, ry = -u0y * sr, rz = r0z * cr - u0z * sr;
+    const ux = r0x * sr + u0x * cr, uy = u0y * cr, uz = r0z * sr + u0z * cr;
+    // Camera a little above the canopy; tilt it down about the plane's own right axis so the
+    // aircraft keeps the same place on screen through banks, loops and barrel rolls.
+    const tilt = rad(C.CAM_TILT), ct = Math.cos(tilt), st = Math.sin(tilt);
+    const fpx = fx * ct + ux * st, fpy = fy * ct + uy * st, fpz = fz * ct + uz * st;
+    cam.x = p.x - fx * C.CAM_DISTANCE + ux * C.CAM_HEIGHT;
+    cam.y = p.y - fy * C.CAM_DISTANCE + uy * C.CAM_HEIGHT;
+    cam.z = p.z - fz * C.CAM_DISTANCE + uz * C.CAM_HEIGHT;
     // Never inside the ground: in a canyon the camera rises over a wall rather than through it
-    cam.y = Math.max(this.world.height(cam.x, cam.z) + 3, p.y - C.CAM_DISTANCE * Math.sin(followPitch) + C.CAM_HEIGHT);
-    cam.yaw = this.camYaw;
-    cam.pitch = followPitch + rad(C.CAM_TILT);
-    cam.roll = p.roll * C.CAM_ROLL_SHARE;
+    cam.y = Math.max(this.world.height(cam.x, cam.z) + 3, cam.y);
+    // Euler angles that describe that camera orientation (the HUD projects with the same ones)
+    cam.yaw = Math.atan2(fpx, fpz);
+    cam.pitch = Math.asin(clamp(fpy, -1, 1));
+    const cy2 = Math.cos(cam.yaw), sy2 = Math.sin(cam.yaw);
+    const v0x = -fpy * sy2, v0y = fpz * cy2 + fpx * sy2, v0z = -fpy * cy2;
+    cam.roll = Math.atan2(-(rx * v0x + ry * v0y + rz * v0z), rx * cy2 - rz * sy2);
   }
 
   // --- Drawing ---
@@ -673,7 +748,8 @@ function setFullscreen(on) {
 // --- Start ---
 
 const GAME_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "KeyW", "KeyS",
-  "Enter", "Escape", "KeyM", "KeyX", "KeyF", "KeyC", "KeyI", "KeyN", "KeyO", "KeyP", "KeyQ", "KeyR"]);
+  "KeyA", "KeyD", "KeyQ", "KeyE", "Enter", "Escape", "KeyM", "KeyX", "KeyF", "KeyC", "KeyV", "KeyI", "KeyN",
+  "KeyO", "KeyP", "KeyR"]);
 
 function run() {
   const canvas = document.getElementById("game");
@@ -720,4 +796,6 @@ function run() {
   window.game = game; // handy from the browser console
 }
 
-run();
+// The 3D build (js/main.js) makes its own Game and draws the world with three.js;
+// the classic 2D build still starts itself when that flag is absent.
+if (!window.FREEWING_3D) run();

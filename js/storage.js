@@ -25,6 +25,8 @@ function writeJSON(key, value) {
 class Settings {
   constructor() {
     this.volume = 80; // 0..100
+    this.keySens = 50; // 10..100: how fast the turn and pitch build up (50 = normal)
+    this.autoLevel = true; // releasing the keys levels the plane automatically
     this.invertPitch = true; // Up arrow dives and Down climbs, like a joystick
     this.view = "media";
     this.fullscreen = false;
@@ -43,6 +45,7 @@ class Settings {
       if (typeof data[name] === typeof s[name]) s[name] = data[name];
     }
     s.volume = clamp(s.volume, 0, 100);
+    s.keySens = clamp(Math.round(s.keySens / 10) * 10, 10, 100);
     if (!(s.view in VIEW_DISTANCES)) s.view = "media";
     if (!TIMES_OF_DAY.includes(s.timeOfDay)) s.timeOfDay = "día";
     if (!WEATHERS.includes(s.weather)) s.weather = "despejado";

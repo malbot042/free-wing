@@ -10,10 +10,8 @@ const C = {
   // Camera
   FOV: 47, // field of view across the window's shorter side, degrees
   CAM_DISTANCE: 52, // m behind the plane
-  CAM_HEIGHT: 12, // m above the plane
-  CAM_TILT: -10, // degrees the camera looks down
-  CAM_YAW_LAG: 3.5, // higher follows turns faster
-  CAM_ROLL_SHARE: 0.35, // how much of the plane's bank tilts the horizon
+  CAM_HEIGHT: 12, // m above the plane, along its own up axis
+  CAM_TILT: -10, // degrees the camera looks down, to frame the plane above the HUD
 
   // Flight model of an A-10 (metres, seconds, radians per second)
   MIN_SPEED: 45,
@@ -29,9 +27,12 @@ const C = {
   THROTTLE_RATE: 0.4,
   ROLL_RATE: 1.5,
   MAX_ROLL: 75,
-  PITCH_RATE: 0.65,
-  MAX_PITCH: 45,
+  AXIAL_ROLL_RATE: 2.2, // rad/s: A/D continuous roll about the longitudinal axis
+  PITCH_RATE: 0.65, // a held key flies a full loop through the vertical
   TURN_GAIN: 2.0,
+  BARREL_ROLL_RATE: 9.0, // rad/s: a full 360° axial roll in 0.7 s
+  BARREL_DODGE_TIME: 1.1, // s: the gentler Q/E barrel roll
+  BARREL_DODGE_SPEED: 42, // m/s peak sideways drift during Q/E
   START_SPEED: 136,
   START_THROTTLE: 0.6,
   WINGSPAN: 17.5,

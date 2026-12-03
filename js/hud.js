@@ -299,10 +299,10 @@ class Hud {
 
     const climb = settings.climbKey.charAt(0).toUpperCase() + settings.climbKey.slice(1);
     const controls = [
-      `${climb}: subir  ·  ${settings.diveKey}: bajar  ·  laterales: girar  ·  W / S: motor`,
-      "Espacio (mantener): cañón  ·  M: disparar arma  ·  X: cambiar arma  ·  Tab: blanco  ·  F: bengalas",
+      `${climb}: subir  ·  ${settings.diveKey}: bajar  ·  flechas laterales: girar  ·  W / S: motor`,
+      "Mantén el morro arriba o abajo para el loop completo  ·  A/D: girar sobre el eje  ·  Q/E: tonel de esquiva",
+      "M: arma secundaria  ·  X: cambiar arma  ·  Tab: blanco  ·  F: bengalas  ·  C/V: vista objetivo/frontal",
       "Para en la pista para repostar, rearmar y reparar  ·  I: instrumentos  ·  N: sonido  ·  P: pausa",
-      `C: cámara de arma  ·  O: opciones (dificultad: ${settings.difficulty})`,
     ];
     const width = Math.min(660, C.WIDTH - 20);
     const boxTop = C.HEIGHT - 146;
