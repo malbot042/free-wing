@@ -6,7 +6,9 @@ Es HTML y JavaScript puro, sin dependencias ni paso de compilación: Canvas 2D p
 
 ## Cómo jugar
 
-Abre `index.html` en el navegador. También puedes servirlo en local:
+**Juega en el navegador:** https://malbot042.github.io/free-wing/
+
+O abre `index.html` en el navegador. También puedes servirlo en local:
 
 ```bash
 python3 -m http.server 8000
