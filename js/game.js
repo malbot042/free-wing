@@ -1,0 +1,723 @@
+"use strict";
+// Main loop, scenario choice, chase camera, weapons and game states.
+
+const TITLE = "title", FLYING = "flying", PAUSED = "paused", CRASHED = "crashed", OPTIONS = "options";
+const CAMERAS = [["chase", "Cámara de persecución"], ["weapon", "Cámara de arma"]];
+const WINGTIP = 8.7; // m from the centre line
+
+class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d", { alpha: false });
+    this.settings = SETTINGS;
+    this.hud = new Hud(this.ctx);
+    this.menu = new OptionsMenu(this.settings, (name) => this.applySetting(name));
+    this.menuReturn = TITLE;
+    this.secondary = 0; // index into SECONDARY
+    this.cameraMode = "chase";
+    this.watch = null; // projectile followed by the weapon camera
+    this.watchHold = 0; // seconds to keep looking at where it exploded
+    this.camera = new Camera();
+    this.plane = new Plane();
+    this.instruments = new Instruments();
+    this.radar = new Radar();
+    this.minimap = new Minimap();
+    this.sound = new Sound();
+    for (const name of ["volume", "view", "instruments"]) this.applySetting(name);
+    this.shake = 0; // camera shake, in metres
+    this.burst = 0; // full-speed effect, 0..1
+    this.flash = 0; // white screen flash, 0..1
+    this.message = "";
+    this.messageTime = 0;
+    this.state = TITLE;
+    this.time = 0;
+    this.loadScenario(0);
+  }
+
+  loadScenario(index) {
+    this.scenarioIndex = mod(index, SCENARIOS.length);
+    this.difficulty = this.settings.difficulty; // kept for the whole game; a change applies to the next one
+    this.world = new World(SCENARIOS[this.scenarioIndex], 1, this.level);
+    this.world.look = new Look(this.world.sc, this.settings.timeOfDay, this.settings.weather);
+    this.score = 0;
+    this.aircraft = this.level.aircraft;
+    this.missionTime = 0;
+    this.nextMissionIn = null; // countdown after a mission is cleared
+    this.newRecord = false;
+    this.messageTime = 0;
+    this.restart(true);
+  }
+
+  get gameOver() {
+    return this.state === CRASHED && this.aircraft <= 0;
+  }
+
+  get level() {
+    return DIFFICULTIES[this.difficulty];
+  }
+
+  /** Records are kept per scenario and difficulty. */
+  get recordKey() {
+    return Records.key(this.world.sc.key, this.difficulty);
+  }
+
+  saveRecords() {
+    this.newRecord = Records.update(this.recordKey, this.score, this.world.mission) || this.newRecord;
+  }
+
+  startNextMission() {
+    const world = this.world;
+    world.startMission(world.mission + 1);
+    this.missionTime = 0;
+    this.nextMissionIn = null;
+    this.locked = null;
+    this.scanTimer = 0;
+    this.defenses = new Defenses();
+    const defenses = world.targets.filter((t) => isDefense(t.kind)).length;
+    this.say(`Misión ${world.mission}: ${world.targets.length} objetivos, ${defenses} defensas antiaéreas`, 4.0);
+    this.sound.play("chime", 0.6);
+  }
+
+  /** Put the plane back in the air: over the runway, or above where it was. */
+  restart(atStart = false) {
+    const p = this.plane, world = this.world;
+    const rw = world.runway;
+    const [x, z, yaw] = atStart ? [rw.x, rw.z - rw.length / 2, 0] : [p.x, p.z, p.yaw];
+    const altitude = Math.max(world.sc.startAltitude, world.height(x, z) + 150);
+    p.reset(x, z, yaw, altitude);
+    this.camYaw = yaw;
+    this.gun = new Gun();
+    this.launcher = new Launcher();
+    this.bombs = new Bombs();
+    this.rockets = new Rockets();
+    this.defenses = new Defenses();
+    this.flares = C.FLARES;
+    this.crashTitle = "¡Te has estrellado!";
+    this.flash = this.shake = 0;
+    this.effects = new Effects();
+    this.locked = null;
+    this.candidates = [];
+    this.nearby = [];
+    this.scanTimer = 0;
+    this.updateCamera(1.0);
+    // Generate the targets and minimap area now, so the first frames of flight don't stutter
+    this.scan(0);
+    this.minimap.prepare(world, p);
+  }
+
+  resize(width, height) {
+    C.WIDTH = Math.max(width, 1);
+    C.HEIGHT = Math.max(height, 1);
+    this.camera.resize(C.WIDTH, C.HEIGHT);
+  }
+
+  /** Make a changed setting take effect at once. */
+  applySetting(name) {
+    const s = this.settings;
+    if (name === "volume") this.sound.setVolume(s.volume / 100);
+    else if (name === "view") Scenario.viewScale = VIEW_DISTANCES[s.view];
+    else if (name === "instruments") this.instruments.visible = s.instruments;
+    else if ((name === "timeOfDay" || name === "weather") && this.world) {
+      this.world.look = new Look(this.world.sc, s.timeOfDay, s.weather);
+    } else if (name === "difficulty" && this.world) {
+      if (this.menuReturn === TITLE) this.loadScenario(this.scenarioIndex);
+      else this.say("La nueva dificultad se aplica en la próxima partida", 3.0);
+    } else if (name === "fullscreen") {
+      setFullscreen(s.fullscreen);
+    }
+  }
+
+  // --- Input ---
+
+  /** Process one key press (a KeyboardEvent.code). */
+  handleKey(code) {
+    if (this.state === OPTIONS) {
+      if (!this.menu.handleKey(code)) this.state = this.menuReturn;
+      return;
+    }
+    if (code === "KeyI") {
+      this.settings.instruments = !this.settings.instruments;
+      this.settings.save();
+      this.applySetting("instruments");
+      return;
+    }
+    if (code === "KeyO" && (this.state === TITLE || this.state === PAUSED)) {
+      this.menuReturn = this.state;
+      this.state = OPTIONS;
+      return;
+    }
+    if (code === "KeyN") {
+      this.sound.toggleMute();
+      this.say(this.sound.muted ? "Sonido desactivado" : "Sonido activado");
+      return;
+    }
+    if (this.state === TITLE) {
+      const digit = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[code];
+      if (digit !== undefined) this.loadScenario(digit);
+      else if (code === "ArrowLeft" || code === "ArrowRight") {
+        this.loadScenario(this.scenarioIndex + (code === "ArrowRight" ? 1 : -1));
+      } else if (code === "Space" || code === "Enter") {
+        this.restart(true);
+        this.state = FLYING;
+      }
+    } else if (this.state === FLYING) {
+      if (code === "KeyP" || code === "Escape") {
+        this.state = PAUSED;
+        this.sound.pause(true);
+      } else if (code === "KeyM") this.fireSecondary();
+      else if (code === "KeyF") {
+        if (this.flares >= 2) {
+          this.flares -= 2;
+          this.defenses.dropFlares(this.plane, this.effects);
+          this.sound.play("flare", 0.7);
+        }
+      } else if (code === "KeyC") this.cycleCamera();
+      else if (code === "KeyX") {
+        this.secondary = (this.secondary + 1) % SECONDARY.length;
+        this.say(`Arma: ${SECONDARY[this.secondary][1]}`, 1.5);
+      } else if (code === "Tab") this.cycleLock();
+    } else if (this.state === PAUSED) {
+      if (code === "KeyP" || code === "Escape" || code === "Space") {
+        this.state = FLYING;
+        this.sound.pause(false);
+      } else if (code === "KeyQ") {
+        this.saveRecords();
+        this.state = TITLE;
+        this.sound.pause(false);
+      }
+    } else if (this.state === CRASHED) {
+      if (code === "KeyR" && this.aircraft > 0) {
+        this.restart(true); // the next aircraft takes off from the runway
+        this.state = FLYING;
+      } else if (code === "Escape" || (this.gameOver && (code === "Space" || code === "Enter"))) {
+        this.saveRecords();
+        this.loadScenario(this.scenarioIndex);
+        this.state = TITLE;
+      }
+    }
+  }
+
+  fireSecondary() {
+    const kind = SECONDARY[this.secondary][0];
+    if (kind === "maverick") {
+      const missile = this.launcher.fire(this.plane, this.locked, this.effects);
+      if (missile) {
+        this.follow(missile);
+        this.sound.play("missile", 0.8);
+        this.shake = Math.max(this.shake, 1.2);
+        this.say("Misil fuera" + (this.locked ? "" : " (sin blanco fijado)"));
+      }
+    } else if (kind === "bomb") {
+      const bomb = this.bombs.drop(this.plane);
+      if (bomb) {
+        this.follow(bomb);
+        this.sound.play("release", 0.8);
+        this.shake = Math.max(this.shake, 0.6);
+      }
+    } else if (this.rockets.fire()) {
+      this.sound.play("missile", 0.4);
+      this.shake = Math.max(this.shake, 0.8);
+    }
+  }
+
+  /** In weapon-camera mode, ride along with what was just fired. */
+  follow(projectile) {
+    if (this.cameraMode === "weapon") {
+      this.watch = projectile;
+      this.watchHold = 0;
+    }
+  }
+
+  projectiles() {
+    return this.launcher.missiles.concat(this.bombs.bombs, this.rockets.rockets);
+  }
+
+  cycleCamera() {
+    const modes = CAMERAS.map(([m]) => m);
+    let mode = modes[(modes.indexOf(this.cameraMode) + 1) % modes.length];
+    if (mode === "weapon") {
+      const flying = this.projectiles();
+      if (!flying.length) {
+        mode = "chase";
+        this.say("Cámara de arma: dispara un misil, una bomba o un cohete y pulsa C", 2.5);
+      } else {
+        this.watch = flying[flying.length - 1];
+        this.watchHold = 0;
+      }
+    }
+    this.cameraMode = mode;
+    this.say(Object.fromEntries(CAMERAS)[mode], 1.5);
+  }
+
+  secondaryCount() {
+    const kind = SECONDARY[this.secondary][0];
+    return { maverick: this.launcher.count, bomb: this.bombs.count, rocket: this.rockets.count }[kind];
+  }
+
+  /** Which stores still hang under the wings, for the plane's sprite. */
+  stores() {
+    const pair = (count, full) => [count > 0, count > Math.trunc(full / 2)];
+    const bomb = pair(this.bombs.count, C.BOMBS);
+    const missile = pair(this.launcher.count, C.MISSILES);
+    const pod = pair(this.rockets.count, C.ROCKETS);
+    return [bomb[0], missile[0], pod[0], bomb[1], missile[1], pod[1]];
+  }
+
+  // --- Update ---
+
+  update(dt, roll = 0, pitch = 0, throttle = 0, fire = false) {
+    if (this.state === PAUSED || (this.state === OPTIONS && this.menuReturn === PAUSED)) return;
+    this.time += dt;
+    this.messageTime = Math.max(0, this.messageTime - dt);
+    if (this.state === TITLE || this.state === OPTIONS) {
+      // Autopilot: a slow, gentle left turn as a backdrop for the title
+      this.fly(dt, this.plane.roll > -0.3 ? -1 : 0, 0, 0);
+      this.plane.y = Math.max(this.plane.y, this.world.height(this.plane.x, this.plane.z) + 150);
+    } else if (this.state === FLYING) {
+      this.fly(dt, roll, pitch, throttle);
+      if (this.nextMissionIn === null) this.missionTime += dt;
+      else {
+        this.nextMissionIn -= dt;
+        if (this.nextMissionIn <= 0) this.startNextMission();
+      }
+    }
+    const firing = fire && this.state === FLYING && this.gun.rounds > 0;
+    if (this.state === FLYING || this.state === CRASHED) {
+      const destroyed = (t) => this.destroyed(t);
+      this.gun.update(dt, firing, this.plane, this.world, this.effects, destroyed);
+      this.launcher.update(dt, this.world, this.effects, destroyed);
+      this.bombs.update(dt, this.world, this.effects, destroyed);
+      const rocketsBefore = this.rockets.last;
+      this.rockets.update(dt, this.plane, this.world, this.effects, destroyed);
+      if (this.rockets.last !== rocketsBefore && this.rockets.last) this.follow(this.rockets.last);
+      this.defenses.update(dt, this, this.state === FLYING);
+      this.scan(dt);
+      this.rearm();
+    }
+    if (this.state === FLYING) {
+      this.trails(dt);
+      if (firing) this.shake = Math.max(this.shake, 0.5); // the GAU-8 shakes the whole airframe
+    }
+    this.burn(dt);
+    this.effects.update(dt);
+    this.reactToEffects();
+    this.updateBurst(dt);
+    this.sound.update(dt, this.plane, firing, this.state === TITLE || this.state === FLYING,
+      this.state === FLYING && this.defenses.missileWarning, this.burst, this.world.look.rain);
+    this.shake *= Math.exp(-dt * 5);
+    this.flash = Math.max(0, this.flash - dt * 2.5);
+    this.updateCamera(dt);
+  }
+
+  /** Sounds, camera shake and screen flash for explosions and impacts, scaled by distance. */
+  reactToEffects() {
+    const p = this.plane;
+    for (const [kind, x, y, z, size] of this.effects.popEvents()) {
+      const dist = dist3([x, y, z], [p.x, p.y, p.z]);
+      if (kind === "impact") {
+        this.sound.impact(dist);
+        continue;
+      }
+      this.sound.explosion(dist, size);
+      this.shake = Math.max(this.shake, size * 0.15 * Math.max(0, 1 - dist / 700));
+      if (dist < 350) this.flash = Math.max(this.flash, 0.6 * (1 - dist / 350));
+    }
+  }
+
+  /** Fade the full-speed effect in and out; boom when it kicks in. */
+  updateBurst(dt) {
+    const p = this.plane;
+    const flying = this.state === FLYING && !p.onGround;
+    const target = flying ? clamp((p.speed - C.BURST_START) / (C.BURST_FULL - C.BURST_START), 0, 1) : 0;
+    const before = this.burst;
+    this.burst += (target - this.burst) * Math.min(1, 2.5 * dt);
+    if (before < 0.4 && this.burst >= 0.4) {
+      this.sound.play("boom", 0.9);
+      this.shake = Math.max(this.shake, 1.8);
+    }
+    if (this.burst > 0.05) this.shake = Math.max(this.shake, 0.35 * this.burst);
+  }
+
+  /** Flak or a missile hit the plane. */
+  planeHit(amount) {
+    const p = this.plane;
+    const wasDamaged = p.health < C.PLANE_DAMAGED;
+    p.health = Math.max(0, p.health - amount);
+    this.sound.play("hit", 0.8);
+    this.shake = Math.max(this.shake, 1.5 + amount * 0.05);
+    this.flash = Math.max(this.flash, 0.25);
+    for (let k = 0; k < 6; k++) {
+      this.effects.flash(p.x + uniform(-4, 4), p.y + uniform(-1, 2), p.z + uniform(-4, 4), 1.2);
+    }
+    if (p.health <= 0) this.crash("¡Te han derribado!");
+    else if (p.health < C.PLANE_DAMAGED && !wasDamaged) this.say("¡Daños graves! Vuelve a la pista para reparar", 3.5);
+  }
+
+  /** Wingtip vapour in hard turns, smoke from a damaged engine, and dust or spray when flying very low. */
+  trails(dt) {
+    const p = this.plane, world = this.world;
+    if (p.health < C.PLANE_DAMAGED && Math.random() < dt * (p.health < 25 ? 25 : 12)) {
+      const [fx, fy, fz] = p.forward();
+      const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+      const side = choice([-1, 1]) * 2.1;
+      this.effects.puff(p.x - fx * 6 + rx * side, p.y + 1.6 - fy * 6, p.z - fz * 6 + rz * side,
+        uniform(1.5, 2.5), 2.5, randint(40, 70), 1);
+    }
+    if (p.onGround) return;
+    if (Math.abs(p.roll) > rad(50) && p.speed > 110) {
+      const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+      const reach = WINGTIP * Math.cos(p.roll);
+      for (const side of [-1, 1]) {
+        this.effects.puff(p.x + rx * reach * side, p.y - Math.sin(p.roll) * WINGTIP * side,
+          p.z + rz * reach * side, 0.7, 0.6, [240, 242, 248], 0);
+      }
+    }
+    const ground = world.height(p.x, p.z);
+    const above = p.y - ground;
+    if (above < 30 && Math.random() < dt * 40 * (1 - above / 30)) {
+      const tile = world.tileAt(p.x, p.z);
+      const color = tile.kind === "water" ? [236, 242, 248] : mix(tile.color, [228, 218, 200], 0.65);
+      // Beside the wings rather than right under the plane, where the instrument panel would hide it
+      const [fx, , fz] = p.forward();
+      const side = choice([-1, 1]) * uniform(5, 14), back = uniform(0, 10);
+      const x = p.x + fz * side - fx * back, z = p.z - fx * side - fz * back;
+      this.effects.puff(x, world.height(x, z) + 1, z, uniform(4, 8), 1.8, color, 7);
+    }
+  }
+
+  fly(dt, roll, pitch, throttle) {
+    const p = this.plane, world = this.world;
+    const ground = world.height(p.x, p.z);
+    const groundOk = world.kindAt(p.x, p.z) !== "water" && world.slope(p.x, p.z) < 0.15;
+    let event = p.update(dt, roll, pitch, throttle, ground, groundOk);
+    if (event !== "crash" && (this.hitsTerrain() || world.collides(p.x, p.y, p.z))) event = "crash";
+    if (event === "crash") this.crash();
+    else if (event === "landed") {
+      this.say("¡Aterrizaje!");
+      this.sound.play("touchdown", 0.7);
+      this.shake = Math.max(this.shake, 0.6);
+      const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+      for (const side of [-1, 1]) { // tyre smoke from the main gear
+        const x = p.x + rx * 2.5 * side, z = p.z + rz * 2.5 * side;
+        for (let k = 0; k < 4; k++) this.effects.puff(x, world.height(x, z) + 0.5, z, uniform(1.5, 3), 1.3, 215, 1);
+      }
+    }
+  }
+
+  /** Wingtips can clip canyon walls even when the fuselage is clear. */
+  hitsTerrain() {
+    const p = this.plane;
+    if (p.onGround) return false;
+    const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+    const reach = WINGTIP * Math.cos(p.roll);
+    for (const side of [-1, 1]) {
+      const x = p.x + rx * reach * side, z = p.z + rz * reach * side;
+      const y = p.y - Math.sin(p.roll) * WINGTIP * side;
+      if (y < this.world.height(x, z)) return true;
+    }
+    return false;
+  }
+
+  crash(title = "¡Te has estrellado!") {
+    const p = this.plane;
+    if (this.state === TITLE || this.state === OPTIONS) {
+      this.restart(true);
+      return;
+    }
+    this.state = CRASHED;
+    this.crashTitle = title;
+    this.messageTime = 0;
+    this.aircraft -= 1;
+    if (this.aircraft <= 0) this.saveRecords();
+    this.flash = 1.0;
+    this.shake = 4.0;
+    this.effects.explosion(p.x, p.y, p.z, 26);
+    this.effects.explosion(p.x, p.y + 4, p.z, 16);
+  }
+
+  destroyed(target) {
+    this.score += target.points;
+    const size = Math.max(10, target.radius * 2.2 + target.height * 0.3);
+    this.effects.explosion(...target.center, size);
+    if (this.world.targetsLeft === 0 && this.nextMissionIn === null) {
+      const bonus = C.MISSION_BONUS + 5 * Math.max(0, Math.trunc(C.MISSION_PAR - this.missionTime));
+      this.score += bonus;
+      this.say(`¡Misión ${this.world.mission} cumplida en ${fmtTime(this.missionTime)}! +${bonus}`, 6.0);
+      this.sound.play("chime", 0.8);
+      this.newRecord = Records.update(this.recordKey, this.score, this.world.mission, this.missionTime) || this.newRecord;
+      this.nextMissionIn = C.NEXT_MISSION_DELAY;
+    } else {
+      this.say(`¡${target.name.charAt(0).toUpperCase() + target.name.slice(1)} destruido! +${target.points}`);
+    }
+    if (target === this.locked) {
+      this.locked = null;
+      this.scanTimer = 0;
+    }
+  }
+
+  /** A few times a second: refresh targets around for the radar and pick a lock. */
+  scan(dt) {
+    this.scanTimer -= dt;
+    if (this.scanTimer > 0) return;
+    this.scanTimer = 0.2;
+    const p = this.plane;
+    this.nearby = this.world.targetsNear(p.x, p.z, C.RADAR_RANGE);
+    const [fx, fy, fz] = p.forward();
+    const limit = Math.cos(rad(C.LOCK_CONE));
+    const scored = [];
+    for (const t of this.nearby) {
+      if (!t.alive) continue;
+      const [tx, ty, tz] = t.center;
+      const vx = tx - p.x, vy = ty - p.y, vz = tz - p.z;
+      const dist = Math.sqrt(vx * vx + vy * vy + vz * vz);
+      if (dist > 150 && dist < C.LOCK_RANGE) {
+        const cosAngle = (vx * fx + vy * fy + vz * fz) / dist;
+        if (cosAngle > limit) scored.push([cosAngle, t]);
+      }
+    }
+    scored.sort((a, b) => b[0] - a[0]);
+    this.candidates = scored.map(([, t]) => t);
+    if (!this.candidates.includes(this.locked)) {
+      this.locked = this.candidates.length ? this.candidates[0] : null;
+      if (this.locked) this.sound.play("lock", 0.45);
+    }
+  }
+
+  cycleLock() {
+    if (!this.candidates.length) return;
+    const k = this.candidates.indexOf(this.locked);
+    this.locked = this.candidates[k >= 0 ? (k + 1) % this.candidates.length : 0];
+    this.sound.play("lock", 0.45);
+  }
+
+  onRunway() {
+    const p = this.plane;
+    return p.onGround && this.world.runway.contains(p.x, p.z);
+  }
+
+  /** Stopped on the runway: fill the tank and reload the cannon and missiles. */
+  rearm() {
+    const p = this.plane;
+    const full = this.gun.rounds === C.GUN_ROUNDS && this.launcher.count === C.MISSILES && p.fuel >= 0.999
+      && this.bombs.count === C.BOMBS && this.rockets.count === C.ROCKETS && p.health >= 100 && this.flares === C.FLARES;
+    if (this.onRunway() && p.speed < C.REARM_SPEED && !full) {
+      this.gun.rounds = C.GUN_ROUNDS;
+      this.launcher.count = C.MISSILES;
+      this.bombs.count = C.BOMBS;
+      this.rockets.count = C.ROCKETS;
+      this.flares = C.FLARES;
+      p.fuel = 1.0;
+      p.health = 100.0;
+      this.say("Repostado, rearmado y reparado");
+      this.sound.play("chime", 0.6);
+    }
+  }
+
+  /** Destroyed targets nearby keep burning and smoking for a while. */
+  burn(dt) {
+    for (const t of this.nearby) {
+      if (!t.alive && t.burn > 0) {
+        t.burn -= dt;
+        if (Math.random() < dt * 5) {
+          this.effects.puff(t.x + uniform(-2, 2), t.y + t.height * 0.3, t.z + uniform(-2, 2),
+            Math.max(4, t.radius), 4.0, randint(35, 60), 7);
+        }
+      }
+    }
+  }
+
+  say(text, seconds = 2.5) {
+    this.message = text;
+    this.messageTime = seconds;
+  }
+
+  /** Place the camera for the current mode, then add shake. */
+  updateCamera(dt) {
+    let mode = [FLYING, PAUSED, CRASHED].includes(this.state) ? this.cameraMode : "chase";
+    if (mode === "weapon" && !this.weaponCamera(dt)) mode = this.cameraMode = "chase";
+    if (mode !== "weapon") this.chaseCamera(dt);
+    const cam = this.camera;
+    cam.focal = cam.baseFocal * (1 - C.BURST_FOV * this.burst); // the view widens at full speed
+    if (this.shake > 0.02) {
+      const s = Math.min(this.shake, 4.0) * 0.35;
+      cam.x += uniform(-s, s);
+      cam.y += uniform(-s, s);
+      cam.z += uniform(-s, s);
+      cam.roll += uniform(-s, s) * 0.01;
+    }
+    cam.prepare();
+  }
+
+  /** Ride behind the watched projectile; linger on the blast, then give up. False when done. */
+  weaponCamera(dt) {
+    const cam = this.camera;
+    if (this.watch && this.projectiles().includes(this.watch)) {
+      const [px, py, pz] = this.watch.pos;
+      const [vx, vy, vz] = this.watch.vel;
+      const speed = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+      const dx = vx / speed, dy = vy / speed, dz = vz / speed;
+      // Behind, a little above and to the side, so its own smoke trail doesn't block the view
+      const sideX = dz, sideZ = -dx;
+      cam.x = px - dx * 20 + sideX * 5;
+      cam.y = py - dy * 20 + 3;
+      cam.z = pz - dz * 20 + sideZ * 5;
+      cam.y = Math.max(cam.y, this.world.height(cam.x, cam.z) + 2);
+      const tx = px + dx * 40, ty = py + dy * 40 - 4, tz = pz + dz * 40; // look ahead of it
+      cam.yaw = Math.atan2(tx - cam.x, tz - cam.z);
+      cam.pitch = Math.atan2(ty - cam.y, Math.hypot(tx - cam.x, tz - cam.z));
+      cam.roll = 0;
+      this.watchHold = 1.8;
+      return true;
+    }
+    this.watch = null;
+    this.watchHold -= dt;
+    return this.watchHold > 0; // the camera stays where it was, looking at the explosion
+  }
+
+  /** Follow behind the plane, lagging a little in turns and tilting with its bank. */
+  chaseCamera(dt) {
+    const p = this.plane, cam = this.camera;
+    const diff = mod(p.yaw - this.camYaw + Math.PI, TAU) - Math.PI;
+    this.camYaw = mod(this.camYaw + diff * Math.min(1, C.CAM_YAW_LAG * dt), TAU);
+    const followPitch = p.pitch * 0.6;
+    const back = C.CAM_DISTANCE * Math.cos(followPitch);
+    cam.x = p.x - Math.sin(this.camYaw) * back;
+    cam.z = p.z - Math.cos(this.camYaw) * back;
+    // Never inside the ground: in a canyon the camera rises over a wall rather than through it
+    cam.y = Math.max(this.world.height(cam.x, cam.z) + 3, p.y - C.CAM_DISTANCE * Math.sin(followPitch) + C.CAM_HEIGHT);
+    cam.yaw = this.camYaw;
+    cam.pitch = followPitch + rad(C.CAM_TILT);
+    cam.roll = p.roll * C.CAM_ROLL_SHARE;
+  }
+
+  // --- Drawing ---
+
+  draw() {
+    const ctx = this.ctx, cam = this.camera, p = this.plane, world = this.world;
+    const extras = [];
+    const shadow = shadowItem(cam, world, p);
+    if (shadow) extras.push(shadow);
+    const look = world.look;
+    if (this.state !== CRASHED) {
+      const d = objectDistance(cam, p.x, p.y, p.z);
+      if (d !== null) extras.push([d, (c) => p.draw(c, cam, look.light)]);
+    }
+    extras.push(...runwayItems(cam, world, p));
+    extras.push(...this.effects.items(cam, look));
+    extras.push(...this.launcher.items(cam));
+    extras.push(...this.bombs.items(cam));
+    extras.push(...this.rockets.items(cam));
+    extras.push(...this.defenses.items(cam, look));
+    p.stores = this.stores();
+    drawScene(ctx, cam, world, extras, this.time);
+    this.gun.draw(ctx, cam);
+    if (this.flash > 0) {
+      ctx.fillStyle = `rgba(255,245,225,${(200 * Math.min(1, this.flash)) / 255})`;
+      ctx.fillRect(0, 0, C.WIDTH, C.HEIGHT);
+    }
+
+    const hud = this.hud;
+    if (this.state === OPTIONS) {
+      if (this.menuReturn === TITLE) hud.text(FONT_BIG, C.TITLE, C.WHITE, [C.WIDTH / 2, C.HEIGHT * 0.1]);
+      this.menu.draw(hud);
+      return;
+    }
+    if (this.state === TITLE) {
+      hud.title(this);
+      return;
+    }
+    if (look.rain) hud.rain(this);
+    if (this.burst > 0.02) hud.burst(this);
+    if (this.state === FLYING) {
+      hud.sight(this);
+      hud.navigation(this);
+      hud.approach(this);
+    }
+    this.instruments.draw(ctx, p, world.height(p.x, p.z));
+    if (this.instruments.visible) {
+      this.minimap.draw(ctx, world, p, this.nearby, this.locked);
+      this.radar.draw(ctx, p, this.nearby, this.locked, this.time, world.runway, this.defenses.missiles);
+    }
+    hud.status(this);
+    if (this.state === PAUSED) {
+      hud.overlay("PAUSA", ["P o Espacio: continuar", "O: opciones  ·  Q: volver al menú"]);
+    } else if (this.gameOver) {
+      const best = Records.get(this.recordKey);
+      hud.overlay("FIN DE LA PARTIDA", [
+        `${this.crashTitle.slice(1, -1)}. Puntos: ${this.score}  ·  misión ${world.mission}`,
+        this.newRecord ? "¡Nuevo récord!" : `Récord: ${best.score}`,
+        "Espacio o Esc: menú",
+      ]);
+    } else if (this.state === CRASHED) {
+      const total = world.targets.length;
+      const done = total - world.targetsLeft;
+      const plural = this.aircraft === 1 ? "avión" : "aviones";
+      hud.overlay(this.crashTitle, [`Puntos: ${this.score}  ·  misión ${world.mission}: ${done}/${total}`,
+        `R: siguiente avión (te quedan ${this.aircraft} ${plural})`, "Esc: menú"]);
+    }
+  }
+}
+
+/** Switch the page to or from fullscreen (only works right after a key press). */
+function setFullscreen(on) {
+  const isFull = Boolean(document.fullscreenElement);
+  if (on === isFull) return;
+  try {
+    const result = on ? document.documentElement.requestFullscreen() : document.exitFullscreen();
+    if (result && result.catch) result.catch(() => {});
+  } catch (e) {
+    // fullscreen not available: keep playing in the window
+  }
+}
+
+// --- Start ---
+
+const GAME_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "KeyW", "KeyS",
+  "Enter", "Escape", "KeyM", "KeyX", "KeyF", "KeyC", "KeyI", "KeyN", "KeyO", "KeyP", "KeyQ", "KeyR"]);
+
+function run() {
+  const canvas = document.getElementById("game");
+  const fit = () => {
+    C.WIDTH = Math.max(1, window.innerWidth);
+    C.HEIGHT = Math.max(1, window.innerHeight);
+    canvas.width = C.WIDTH;
+    canvas.height = C.HEIGHT;
+  };
+  fit();
+  const game = new Game(canvas);
+  const crt = new CRT();
+  const keys = new Set();
+
+  window.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
+    if (GAME_KEYS.has(e.code)) e.preventDefault();
+    game.sound.unlock();
+    keys.add(e.code);
+    if (!e.repeat) game.handleKey(e.code);
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.code));
+  window.addEventListener("blur", () => keys.clear());
+  window.addEventListener("resize", () => {
+    fit();
+    game.resize(C.WIDTH, C.HEIGHT);
+  });
+  document.addEventListener("fullscreenchange", () => {
+    game.settings.fullscreen = Boolean(document.fullscreenElement);
+  });
+
+  const key = (code) => (keys.has(code) ? 1 : 0);
+  let last = performance.now();
+  const frame = (now) => {
+    const dt = Math.min((now - last) / 1000, 0.05); // cap dt so a stall doesn't jump the plane
+    last = now;
+    game.update(dt, key("ArrowRight") - key("ArrowLeft"), key("ArrowUp") - key("ArrowDown"),
+      key("KeyW") - key("KeyS"), keys.has("Space"));
+    game.draw();
+    if (game.settings.crt) crt.apply(canvas, game.ctx);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  window.game = game; // handy from the browser console
+}
+
+run();

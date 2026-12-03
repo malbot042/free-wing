@@ -1,0 +1,429 @@
+"use strict";
+// Everything drawn on top of the 3D view: sight, status panel, warnings, title and overlays.
+
+const HUD_GREEN = "rgb(120,240,140)";
+const MUTED = [170, 176, 190];
+const YELLOW = css(C.YELLOW);
+const FONT_BIG = pgFont(76);
+const FONT = pgFont(30);
+const FONT_SMALL = pgFont(24);
+
+const ANCHORS = {
+  center: ["center", "middle"],
+  midtop: ["center", "top"],
+  midbottom: ["center", "bottom"],
+  midleft: ["left", "middle"],
+  midright: ["right", "middle"],
+};
+
+const fmtTime = (seconds) => {
+  const s = Math.trunc(seconds);
+  return `${Math.trunc(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+class Hud {
+  constructor(ctx) {
+    this.ctx = ctx;
+    // Speed lines: [angle, starting phase, speed, length] each
+    const rng = new RNG(7);
+    this.streaks = [];
+    for (let k = 0; k < 80; k++) {
+      this.streaks.push([rng.uniform(0, TAU), rng.random(), rng.uniform(1.2, 2.2), rng.uniform(0.12, 0.26)]);
+    }
+    // Raindrops: [x across the screen, starting phase, speed, length]
+    this.drops = [];
+    for (let k = 0; k < 140; k++) {
+      this.drops.push([rng.random(), rng.random(), rng.uniform(1.6, 2.6), rng.uniform(0.03, 0.07)]);
+    }
+  }
+
+  // --- Primitives ---
+
+  text(font, string, color, center, shadow = true, maxWidth = undefined) {
+    const ctx = this.ctx;
+    ctx.font = font;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (shadow) {
+      ctx.fillStyle = css(C.DARK);
+      ctx.fillText(string, center[0] + 2, center[1] + 2, maxWidth);
+    }
+    ctx.fillStyle = typeof color === "string" ? color : css(color);
+    ctx.fillText(string, center[0], center[1], maxWidth);
+  }
+
+  blitText(font, string, color, pos, anchor = "center") {
+    const ctx = this.ctx;
+    ctx.font = font;
+    [ctx.textAlign, ctx.textBaseline] = ANCHORS[anchor];
+    ctx.fillStyle = typeof color === "string" ? color : css(color);
+    ctx.fillText(string, pos[0], pos[1]);
+  }
+
+  textWidth(font, string) {
+    this.ctx.font = font;
+    return this.ctx.measureText(string).width;
+  }
+
+  panel(x, y, w, h, alpha = 140) {
+    this.ctx.fillStyle = `rgba(10,14,25,${alpha / 255})`;
+    this.ctx.fillRect(x, y, w, h);
+  }
+
+  /** Draw text word-wrapped to a width, centred. */
+  wrap(text, cx, width, top) {
+    let line = "", y = top;
+    for (const word of text.split(" ")) {
+      const trial = line ? `${line} ${word}` : word;
+      if (line && this.textWidth(FONT_SMALL, trial) > width) {
+        this.text(FONT_SMALL, line, [200, 205, 215], [cx, y], false);
+        y += 18;
+        line = word;
+      } else {
+        line = trial;
+      }
+    }
+    if (line) this.text(FONT_SMALL, line, [200, 205, 215], [cx, y], false);
+  }
+
+  overlay(title, lines) {
+    this.ctx.fillStyle = "rgba(0,0,0,0.47)";
+    this.ctx.fillRect(0, 0, C.WIDTH, C.HEIGHT);
+    const cx = C.WIDTH / 2;
+    this.text(FONT_BIG, title, C.WHITE, [cx, C.HEIGHT * 0.4], true, C.WIDTH - 20);
+    lines.forEach((line, i) => this.text(FONT, line, C.WHITE, [cx, C.HEIGHT * 0.4 + 80 + i * 36], true, C.WIDTH - 20));
+  }
+
+  // --- In flight ---
+
+  /** Streaks of rain falling past the camera. */
+  rain(game) {
+    const ctx = this.ctx;
+    const slant = 0.25 + (game.plane.speed / C.MAX_SPEED) * 0.5; // faster flight drives the rain sideways
+    ctx.beginPath();
+    for (const [x, phase, speed, length] of this.drops) {
+      const y = mod(phase + game.time * speed, 1) * (C.HEIGHT + 80) - 40;
+      const sx = x * (C.WIDTH + 200) - 100 + y * slant * 0.3;
+      const dy = length * C.HEIGHT;
+      ctx.moveTo(sx, y);
+      ctx.lineTo(sx - dy * slant, y - dy);
+    }
+    ctx.strokeStyle = "rgba(205,215,230,0.41)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  /** Full-speed effect: streaks rushing out from the centre and a vapour cone around the plane. */
+  burst(game) {
+    const ctx = this.ctx;
+    const level = game.burst;
+    const cx = C.WIDTH / 2, cy = C.HEIGHT * 0.45;
+    const reach = Math.hypot(C.WIDTH, C.HEIGHT) / 2;
+    for (const [angle, phase, speed, length] of this.streaks) {
+      const r = mod(phase + game.time * speed, 1) ** 1.6; // accelerate outward, like passing scenery
+      if (r < 0.2) continue;
+      const inner = reach * r;
+      const outer = inner + reach * length * r;
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      const alpha = (200 * level * Math.min(1, (r - 0.2) * 3)) / 255;
+      drawLine(ctx, `rgba(255,255,255,${alpha})`, [cx + dx * inner, cy + dy * inner], [cx + dx * outer, cy + dy * outer],
+        r > 0.6 ? 3 : 2);
+    }
+    const p = game.plane, cam = game.camera;
+    const seen = cam.project(p.x, p.y, p.z);
+    if (seen && game.state === "flying") {
+      const [[x, y], depth] = seen;
+      const span = (cam.focal * C.WINGSPAN) / depth;
+      const pulse = 1 + 0.06 * Math.sin(game.time * 14);
+      for (const [scale, alpha] of [[0.66, 70], [0.5, 110], [0.36, 80]]) {
+        const w = span * scale * pulse, h = span * scale * 0.55 * pulse;
+        const lw = Math.max(2, Math.trunc(span * 0.03));
+        ctx.beginPath();
+        ctx.ellipse(x, y - span * 0.03, Math.max(1, w / 2 - lw / 2), Math.max(1, h / 2 - lw / 2), 0, 0, TAU);
+        ctx.strokeStyle = `rgba(245,248,255,${(alpha * level) / 255})`;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      }
+    }
+  }
+
+  /** Gun pipper where the shells will be in ~0.7 s, and a box on the locked target. */
+  sight(game) {
+    const ctx = this.ctx;
+    const p = game.plane, cam = game.camera;
+    const [fx, fy, fz] = p.forward();
+    const t = 700 / C.GUN_SPEED;
+    const aim = cam.project(p.x + fx * 700, p.y + fy * 700 - 0.5 * GRAVITY * t * t, p.z + fz * 700);
+    if (aim) {
+      const [x, y] = aim[0];
+      ringCircle(ctx, HUD_GREEN, [x, y], 15, 2);
+      fillCircle(ctx, HUD_GREEN, [x, y], 2);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        drawLine(ctx, HUD_GREEN, [x + dx * 19, y + dy * 19], [x + dx * 27, y + dy * 27], 2);
+      }
+    }
+    const kind = SECONDARY[game.secondary][0];
+    if (kind === "bomb") this.ccip(game, aim);
+    else if (kind === "rocket") this.rocketSight(game);
+    const locked = game.locked;
+    if (kind === "maverick" && locked && locked.alive) {
+      const target = cam.project(...locked.center);
+      if (target) {
+        const [x, y] = target[0];
+        const size = 16;
+        strokePoly(ctx, YELLOW, [[x, y - size], [x + size, y], [x, y + size], [x - size, y]], 2);
+        const dist = dist3([p.x, p.y, p.z], locked.center);
+        this.blitText(FONT_SMALL, `${(dist / 1000).toFixed(1)} km`, YELLOW, [x, y + size + 3], "midtop");
+      }
+    }
+  }
+
+  /** Continuously computed impact point: where a bomb released now would land. */
+  ccip(game, gunAim) {
+    const point = game.bombs.impactPoint(game.plane, game.world);
+    const hit = point ? game.camera.project(...point) : null;
+    if (!hit) return;
+    const [x, y] = hit[0];
+    if (gunAim) drawLine(this.ctx, YELLOW, gunAim[0], [x, y], 1); // the bomb fall line
+    ringCircle(this.ctx, YELLOW, [x, y], 14, 2);
+    fillCircle(this.ctx, YELLOW, [x, y], 2);
+    this.blitText(FONT_SMALL, "CCIP", YELLOW, [x + 18, y], "midleft");
+  }
+
+  /** Where a rocket fired now will be at 1 km, with its drop. */
+  rocketSight(game) {
+    const p = game.plane, cam = game.camera;
+    const [fx, fy, fz] = p.forward();
+    const t = 1000 / (C.ROCKET_SPEED + p.speed);
+    const aim = cam.project(p.x + fx * 1000, p.y + fy * 1000 - 0.5 * GRAVITY * t * t, p.z + fz * 1000);
+    if (!aim) return;
+    const [x, y] = aim[0];
+    const color = "rgb(255,190,90)";
+    strokePoly(this.ctx, color, [[x, y - 11], [x + 11, y], [x, y + 11], [x - 11, y]], 2);
+    drawLine(this.ctx, color, [x - 18, y], [x - 13, y], 2);
+    drawLine(this.ctx, color, [x + 13, y], [x + 18, y], 2);
+  }
+
+  /** Score, weapons and navigation between the minimap and radar, then warnings below it. */
+  status(game) {
+    const p = game.plane, world = game.world, settings = game.settings;
+    const side = game.instruments.visible ? cornerSize() : 0;
+    const room = C.WIDTH - 2 * (side + 16);
+    const cx = C.WIDTH / 2;
+    let y = 10;
+    const total = world.targets.length;
+    const done = total - world.targetsLeft;
+    if (room >= 330) {
+      this.panel(cx - 165, y, 330, 96);
+      const rw = world.runway;
+      const dist = rw.distance(p.x, p.z);
+      const bearing = mod(deg(Math.atan2(rw.x - p.x, rw.z - p.z)), 360);
+      let line3, color3;
+      if (game.locked) {
+        line3 = `Blanco: ${game.locked.name}`;
+        color3 = C.YELLOW;
+      } else if (dist > 0) {
+        line3 = `Pista: ${(dist / 1000).toFixed(1)} km, rumbo ${String(Math.round(bearing) % 360).padStart(3, "0")}°`;
+        color3 = MUTED;
+      } else {
+        line3 = "Sobre la pista";
+        color3 = MUTED;
+      }
+      const w = 316;
+      this.text(FONT_SMALL, `Misión ${world.mission}   Objetivos ${done}/${total}   ${fmtTime(game.missionTime)}`,
+        C.WHITE, [cx, y + 15], false, w);
+      this.text(FONT_SMALL, `Puntos ${game.score}    Aviones ${game.aircraft}`, C.WHITE, [cx, y + 37], false, w);
+      const weapon = SECONDARY[game.secondary][1];
+      this.text(FONT_SMALL, `Cañón ${game.gun.rounds}    ${weapon} ${game.secondaryCount()}`, C.WHITE, [cx, y + 59], false, w);
+      this.text(FONT_SMALL, line3, color3, [cx, y + 81], false, w);
+      y += 120;
+    } else {
+      this.panel(cx - room / 2, y, room, 52);
+      this.text(FONT_SMALL, `M${world.mission} ${done}/${total}  ${game.score}`, C.WHITE, [cx, y + 15], false, room - 8);
+      const short = SECONDARY[game.secondary][1][0];
+      this.text(FONT_SMALL, `C ${game.gun.rounds}  ${short} ${game.secondaryCount()}`, C.WHITE, [cx, y + 37], false, room - 8);
+      y += 76;
+    }
+
+    const max = C.WIDTH - 20;
+    if (game.state === "flying" && game.defenses.missileWarning) {
+      if (Math.trunc(game.time * 6) % 2 === 0) this.text(FONT_BIG, "¡MISIL!", C.RED, [cx, y + 10]);
+      this.text(FONT_SMALL, `F: bengalas (${game.flares})  ·  vira fuerte`, C.YELLOW, [cx, y + 46]);
+      y += 40;
+    } else if (p.stalled && Math.trunc(game.time * 4) % 2 === 0) {
+      this.text(FONT, "¡PÉRDIDA! Baja el morro y acelera", C.RED, [cx, y], true, max);
+    } else if (p.fuel <= 0 && !p.onGround) {
+      this.text(FONT, "¡Sin combustible! Planea hasta la pista", C.RED, [cx, y], true, max);
+    } else if (p.fuel < C.FUEL_LOW && !p.onGround && Math.trunc(game.time * 2) % 2 === 0) {
+      this.text(FONT, "Combustible bajo: vuelve a la pista", C.YELLOW, [cx, y], true, max);
+    } else if (game.onRunway()) {
+      this.text(FONT_SMALL, `En la pista: S para frenar, repostar y rearmar. W y ${settings.climbKey} para despegar`,
+        C.YELLOW, [cx, y], true, max);
+    } else if (p.onGround) {
+      this.text(FONT_SMALL, `En tierra: solo se reposta en la pista. W y ${settings.climbKey} para despegar`,
+        C.YELLOW, [cx, y], true, max);
+    }
+    if (game.messageTime > 0) this.text(FONT, game.message, C.YELLOW, [cx, y + 36], true, max);
+  }
+
+  // --- Title ---
+
+  title(game) {
+    const settings = game.settings;
+    const cx = C.WIDTH / 2;
+    this.text(FONT_BIG, C.TITLE, C.WHITE, [cx, C.HEIGHT * 0.12]);
+    this.text(FONT, "Elige escenario con 1, 2, 3 o las flechas, y pulsa Espacio", C.YELLOW,
+      [cx, C.HEIGHT * 0.12 + 55], true, C.WIDTH - 20);
+
+    const count = SCENARIOS.length;
+    const cardW = Math.min(260, (C.WIDTH - 40) / count - 10);
+    const top = C.HEIGHT * 0.12 + 85;
+    SCENARIOS.forEach((sc, k) => {
+      const x = cx + (k - (count - 1) / 2) * (cardW + 10);
+      const rect = { x: x - cardW / 2, y: top, w: cardW, h: 116 };
+      const selected = k === game.scenarioIndex;
+      this.panel(rect.x, rect.y, rect.w, rect.h, selected ? 190 : 120);
+      roundRectPath(this.ctx, rect.x, rect.y, rect.w, rect.h, 6);
+      this.ctx.strokeStyle = selected ? YELLOW : "rgb(90,96,110)";
+      this.ctx.lineWidth = selected ? 3 : 1;
+      this.ctx.stroke();
+      this.text(FONT, `${k + 1}  ${sc.name}`, selected ? C.YELLOW : C.WHITE, [x, rect.y + 20], false, cardW - 10);
+      this.wrap(sc.description, x, cardW - 14, rect.y + 44);
+      const best = Records.get(Records.key(sc.key, settings.difficulty));
+      if (best.score) {
+        let line = `Récord ${best.score}  ·  misión ${best.mission}`;
+        if (best.bestTime !== null) line += `  ·  ${fmtTime(best.bestTime)}`;
+        this.text(FONT_SMALL, line, C.YELLOW, [x, rect.y + rect.h - 14], false, cardW - 10);
+      }
+    });
+
+    const climb = settings.climbKey.charAt(0).toUpperCase() + settings.climbKey.slice(1);
+    const controls = [
+      `${climb}: subir  ·  ${settings.diveKey}: bajar  ·  laterales: girar  ·  W / S: motor`,
+      "Espacio (mantener): cañón  ·  M: disparar arma  ·  X: cambiar arma  ·  Tab: blanco  ·  F: bengalas",
+      "Para en la pista para repostar, rearmar y reparar  ·  I: instrumentos  ·  N: sonido  ·  P: pausa",
+      `C: cámara de arma  ·  O: opciones (dificultad: ${settings.difficulty})`,
+    ];
+    const width = Math.min(660, C.WIDTH - 20);
+    const boxTop = C.HEIGHT - 146;
+    this.panel(cx - width / 2, boxTop, width, 128);
+    controls.forEach((line, i) => this.text(FONT_SMALL, line, C.WHITE, [cx, boxTop + 22 + i * 28], false, width - 16));
+  }
+
+  // --- Navigation aids ---
+
+  /** Edge arrows to the runway and the nearest objective, and a marker on the runway threshold. */
+  navigation(game) {
+    const p = game.plane, cam = game.camera, world = game.world;
+    const rw = world.runway;
+    const northBound = Math.cos(p.yaw) > 0;
+    const thresholdZ = northBound ? rw.z - rw.length / 2 : rw.z + rw.length / 2;
+    const dist = Math.hypot(rw.x - p.x, thresholdZ - p.z);
+    this.mark(cam, game, [rw.x, rw.y, thresholdZ], C.WHITE, `Pista ${(dist / 1000).toFixed(1)} km`, dist > 1200);
+    const live = world.targets.filter((t) => t.alive);
+    if (live.length) {
+      let best = live[0], bestD = Infinity;
+      for (const t of live) {
+        const d = Math.hypot(t.x - p.x, t.z - p.z);
+        if (d < bestD) {
+          best = t;
+          bestD = d;
+        }
+      }
+      this.mark(cam, game, best.center, C.RED, `Objetivo ${(bestD / 1000).toFixed(1)} km`, false);
+    }
+  }
+
+  /**
+   * Draw an arrow at the screen edge toward `point` when it is off screen. When it is on screen,
+   * optionally draw a small marker on it instead. Returns true if the point is on screen.
+   */
+  mark(cam, game, point, color, label, marker) {
+    const ctx = this.ctx;
+    const colorCss = css(color);
+    const [x3, y3, z3] = cam.toCam(...point);
+    const top = game.instruments.visible ? cornerSize() + 40 : 30;
+    const bottom = game.instruments.visible ? game.instruments.top - 24 : C.HEIGHT - 30;
+    const left = 30, right = C.WIDTH - 30;
+    if (z3 > 1) {
+      const [sx, sy] = cam.toScreen([x3, y3, z3]);
+      if (left <= sx && sx <= right && top <= sy && sy <= bottom) {
+        if (marker) {
+          strokeRectIn(ctx, colorCss, sx - 9, sy - 5, 18, 10, 2);
+          this.blitText(FONT_SMALL, label, colorCss, [sx, sy - 9], "midbottom");
+        }
+        return true;
+      }
+    }
+    // Direction to turn toward the point, from the screen centre. Behind the plane,
+    // point left or right so the arrow says which way to turn.
+    let dx, dy;
+    if (z3 > 1) {
+      dx = x3;
+      dy = -y3;
+    } else {
+      dx = x3 >= 0 ? 1 : -1;
+      dy = 0.25;
+    }
+    const length = Math.hypot(dx, dy) || 1;
+    dx /= length;
+    dy /= length;
+    const cx = C.WIDTH / 2, cy = (top + bottom) / 2;
+    const reach = Math.min(dx ? (right - cx) / Math.abs(dx) : 1e9, dy ? (bottom - top) / 2 / Math.abs(dy) : 1e9);
+    const ax = cx + dx * reach, ay = cy + dy * reach;
+    const tip = [ax + dx * 12, ay + dy * 12];
+    const side = [-dy * 9, dx * 9];
+    fillPoly(ctx, colorCss, [tip, [ax + side[0], ay + side[1]], [ax - side[0], ay - side[1]]]);
+    const half = this.textWidth(FONT_SMALL, label) / 2;
+    this.blitText(FONT_SMALL, label, colorCss, [ax - dx * (half + 20), ay - dy * 18]);
+    return false;
+  }
+
+  /** Landing guide on a final approach: glide slope and centre line, like an ILS. */
+  approach(game) {
+    const guide = approachState(game);
+    if (!guide) return;
+    const ctx = this.ctx;
+    const [glideErr, lateral, dist] = guide;
+    const size = 84;
+    const bx = C.WIDTH / 2 + 150 - size / 2, by = C.HEIGHT * 0.34 - size / 2;
+    const bcx = bx + size / 2, bcy = by + size / 2;
+    this.panel(bx - 60, by - 30, size + 120, size + 60, 150);
+    const muted = css(MUTED);
+    strokeRectIn(ctx, muted, bx, by, size, size, 1);
+    drawLine(ctx, muted, [bcx, by], [bcx, by + size], 1);
+    drawLine(ctx, muted, [bx, bcy], [bx + size, bcy], 1);
+    // Needles point where the path is: fly toward them
+    const gx = bcx - (clamp(lateral / 3.0, -1, 1) * size) / 2;
+    const gy = bcy + (clamp(glideErr / 1.5, -1, 1) * size) / 2;
+    drawLine(ctx, YELLOW, [gx, by + 4], [gx, by + size - 4], 3);
+    drawLine(ctx, YELLOW, [bx + 4, gy], [bx + size - 4, gy], 3);
+    let hint;
+    if (Math.abs(glideErr) < 0.4) hint = "En senda";
+    else hint = glideErr > 0 ? "Senda alta: baja" : "Senda baja: sube";
+    this.blitText(FONT_SMALL, "APROXIMACIÓN", muted, [bcx, by - 6], "midbottom");
+    this.blitText(FONT_SMALL, `${hint}  ·  ${(dist / 1000).toFixed(1)} km`, YELLOW, [bcx, by + size + 6], "midtop");
+  }
+}
+
+/**
+ * [glide error in degrees, centre-line offset in degrees, distance in m], or null when not on approach.
+ * Positive glide error: the plane is above the 3° path. Positive offset: right of the centre line.
+ */
+function approachState(game) {
+  const p = game.plane, rw = game.world.runway;
+  if (p.onGround) return null;
+  const northBound = Math.cos(p.yaw) > 0;
+  const headingError = deg(Math.atan2(Math.sin(p.yaw), northBound ? Math.cos(p.yaw) : -Math.cos(p.yaw)));
+  const thresholdZ = northBound ? rw.z - rw.length / 2 : rw.z + rw.length / 2;
+  const along = northBound ? thresholdZ - p.z : p.z - thresholdZ;
+  const height = p.y - rw.y;
+  // Only when it looks like a landing: lined up, low and slow (not while attacking at speed)
+  if (!(along > -200 && along < 8000 && Math.abs(headingError) < 30 && height < 600 && p.speed < C.APPROACH_SPEED)) {
+    return null;
+  }
+  const ahead = Math.max(along + 300, 50); // aim at the touchdown zone, 300 m past the threshold
+  const glideErr = deg(Math.atan2(height, ahead)) - C.GLIDE_SLOPE;
+  const off = northBound ? p.x - rw.x : rw.x - p.x;
+  return [glideErr, deg(Math.atan2(off, ahead)), along];
+}
