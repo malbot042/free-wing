@@ -128,16 +128,16 @@ const C = {
 
   // AH-64 Apache (arcade helicopter model)
   APACHE: {
-    MAX_SPEED: 160,       // m/s, arcade
-    CRUISE_SPEED: 90,
-    CLIMB_RATE: 14,       // m/s collective climb
-    DESCENT_RATE: 12,
+    MAX_SPEED: 100,       // m/s ~360 km/h, arcade equilibrado
+    CRUISE_SPEED: 70,
+    CLIMB_RATE: 12,       // m/s collective climb
+    DESCENT_RATE: 10,
     YAW_RATE: 1.8,        // rad/s pedals
     CYCLIC_PITCH: 1.1,    // rad/s nose pitch
     CYCLIC_ROLL: 1.2,     // rad/s bank
     MAX_BANK: 55,
-    ACCEL: 72,            // strong forward accel when tilting nose
-    DRAG: 0.18,
+    ACCEL: 55,            // strong forward accel when tilting nose
+    DRAG: 0.22,
     HOVER_DAMP: 2.2,
     START_ALT: 120,
     CAM_DISTANCE: 38,
