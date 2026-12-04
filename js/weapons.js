@@ -1,8 +1,8 @@
 "use strict";
 // Weapons and their effects: the GAU-8 cannon, guided missiles, bombs, rockets, explosions and smoke.
 
-// Secondary weapons, chosen with X: [kind, name shown on the HUD]
-const SECONDARY = [["maverick", "Maverick"], ["bomb", "Bombas Mk-82"], ["rocket", "Cohetes Hydra"]];
+// Weapons, chosen with X: [kind, name shown on the HUD]. Cannon included in rotation.
+const SECONDARY = [["gun", "Cañón GAU-8"], ["maverick", "Maverick"], ["bomb", "Bombas Mk-82"], ["rocket", "Cohetes Hydra"]];
 
 function normalize(v) {
   const length = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;

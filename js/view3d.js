@@ -286,97 +286,177 @@ export class View3D {
     this.scene.add(this.targetGroup);
   }
 
-  buildPlane() {
+  buildPlane(vehicleType = 'a10') {
+    if (this.plane) this.scene.remove(this.plane);
     const g = new THREE.Group();
-    const body = col([138, 145, 148]);
-    const dark = col([74, 80, 82]);
-    const glass = col([40, 62, 78]);
-
     const mat = (color) => new THREE.MeshLambertMaterial({ color });
-
-    const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.05, 11, 12), mat(body));
-    fuselage.rotation.x = Math.PI / 2;
-    g.add(fuselage);
-
-    // The model points along -Z, which is where a three.js object looks by default.
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(1.15, 14, 10), mat(body));
-    nose.position.z = -5.4;
-    nose.scale.set(1, 0.95, 1.35);
-    g.add(nose);
-
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.55, 3.6), mat(body));
-    wing.position.set(0, 0.35, 0.5);
-    g.add(wing);
-
-    const wingtipL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 3.0), mat(dark));
-    wingtipL.position.set(-8.6, -0.05, 0.5);
-    g.add(wingtipL);
-    const wingtipR = wingtipL.clone();
-    wingtipR.position.x = 8.6;
-    g.add(wingtipR);
-
-    const tailPlane = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.45, 1.9), mat(body));
-    tailPlane.position.set(0, 1.0, 5.0);
-    g.add(tailPlane);
-
-    for (const side of [-1, 1]) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.6, 1.9), mat(body));
-      fin.position.set(side * 3.5, 2.1, 5.0);
-      fin.rotation.z = side * 0.18;
-      g.add(fin);
-
-      const engine = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.95, 4.4, 10), mat(body));
-      engine.rotation.x = Math.PI / 2;
-      engine.position.set(side * 2.55, 1.25, 1.8);
-      g.add(engine);
-
-      const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.4, 10), mat(dark));
-      intake.rotation.x = Math.PI / 2;
-      intake.position.set(side * 2.55, 1.25, -0.55);
-      g.add(intake);
-
-      const gear = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 2.0), mat(dark));
-      gear.position.set(side * 2.2, -1.15, -0.6);
-      g.add(gear);
-    }
-
-    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), mat(glass));
-    cockpit.position.set(0, 1.05, -3.3);
-    cockpit.scale.set(1, 0.8, 1.9);
-    g.add(cockpit);
-
-    const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 3.4, 7), mat(dark));
-    gun.rotation.x = Math.PI / 2;
-    gun.position.set(0, -0.75, -6.0);
-    g.add(gun);
-
     this.storeMeshes = [];
-    const storeSpots = [
-      [-2.6, 0.5], [-4.2, 0.5], [-5.8, 0.5],
-      [2.6, 0.5], [4.2, 0.5], [5.8, 0.5],
-    ];
-    for (const [x, z] of storeSpots) {
-      const isBomb = Math.abs(x) > 5.2;
-      const store = new THREE.Mesh(
-        isBomb ? new THREE.SphereGeometry(0.55, 8, 6) : new THREE.CylinderGeometry(0.28, 0.28, 2.6, 7),
-        mat(dark));
-      store.rotation.x = Math.PI / 2;
-      store.position.set(x, -0.45, z);
-      g.add(store);
-      this.storeMeshes.push(store);
-    }
-
-    // Navigation lights
     this.navLights = [];
-    for (const [side, color] of [[-1, 0xff3c32], [1, 0x3cff6e]]) {
-      const light = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 5),
-        new THREE.MeshBasicMaterial({ color }));
-      light.position.set(side * 8.8, 0.55, 0.5);
-      g.add(light);
-      this.navLights.push(light);
+    this.rotorParts = [];
+
+    if (vehicleType === 'apache') {
+      const body = col([88, 102, 78]);
+      const dark = col([45, 50, 42]);
+      const glass = col([60, 80, 90]);
+      // Fuselage
+      const fus = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.0, 9.5), mat(body));
+      fus.position.set(0, 0.4, 0.2);
+      g.add(fus);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 10), mat(body));
+      nose.position.set(0, 0.1, -4.8);
+      nose.scale.set(1, 0.75, 1.4);
+      g.add(nose);
+      // Cockpit (tandem)
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.1, 3.2), mat(glass));
+      canopy.position.set(0, 1.25, -2.2);
+      g.add(canopy);
+      // Wing stubs
+      const stub = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.45, 1.8), mat(body));
+      stub.position.set(0, -0.2, 0.2);
+      g.add(stub);
+      // Engine pods
+      for (const side of [-1, 1]) {
+        const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.6, 3.2, 10), mat(dark));
+        eng.rotation.x = Math.PI / 2;
+        eng.position.set(side * 1.3, 1.2, 1.0);
+        g.add(eng);
+        const gear = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.4, 0.6), mat(dark));
+        gear.position.set(side * 1.4, -1.2, -1.0);
+        g.add(gear);
+        const gear2 = gear.clone();
+        gear2.position.z = 2.0;
+        g.add(gear2);
+      }
+      // Tail boom
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 6.5, 8), mat(body));
+      tail.rotation.x = Math.PI / 2;
+      tail.position.set(0, 0.7, 6.8);
+      g.add(tail);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.2, 1.4), mat(body));
+      fin.position.set(0, 1.8, 9.2);
+      g.add(fin);
+      const ttail = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.2, 1.0), mat(dark));
+      ttail.position.set(0, 1.2, 9.8);
+      g.add(ttail);
+      // Main rotor
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 1.2, 8), mat(dark));
+      mast.position.set(0, 2.0, 0.2);
+      g.add(mast);
+      const rotorHub = new THREE.Group();
+      rotorHub.position.set(0, 2.65, 0.2);
+      for (let i = 0; i < 4; i++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 7.2), mat(dark));
+        blade.position.z = -3.6;
+        const bGroup = new THREE.Group();
+        bGroup.rotation.y = (i * Math.PI) / 2;
+        bGroup.add(blade);
+        rotorHub.add(bGroup);
+      }
+      g.add(rotorHub);
+      this.rotorParts.push({ mesh: rotorHub, speed: 14 });
+      // Tail rotor
+      const tr = new THREE.Group();
+      tr.position.set(0.45, 1.8, 9.6);
+      for (let i = 0; i < 2; i++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.8, 0.08), mat(dark));
+        const bg = new THREE.Group();
+        bg.rotation.x = (i * Math.PI) / 2;
+        bg.add(blade);
+        tr.add(bg);
+      }
+      g.add(tr);
+      this.rotorParts.push({ mesh: tr, speed: 28, axis: 'x' });
+      // Chain gun
+      const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 2.4, 8), mat(dark));
+      gun.rotation.x = Math.PI / 2;
+      gun.position.set(0, -0.8, -4.2);
+      g.add(gun);
+      // Stores
+      const storeSpots = [[-2.2, 0.2], [-3.1, 0.2], [2.2, 0.2], [3.1, 0.2], [-3.9, 0.2], [3.9, 0.2]];
+      for (const [x, z] of storeSpots) {
+        const store = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.0, 7), mat(dark));
+        store.rotation.x = Math.PI / 2;
+        store.position.set(x, -0.6, z);
+        g.add(store);
+        this.storeMeshes.push(store);
+      }
+      // Nav lights
+      for (const [side, color] of [[-1, 0xff3c32], [1, 0x3cff6e]]) {
+        const light = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), new THREE.MeshBasicMaterial({ color }));
+        light.position.set(side * 3.5, -0.1, 0.2);
+        g.add(light);
+        this.navLights.push(light);
+      }
+    } else {
+      const body = col([138, 145, 148]);
+      const dark = col([74, 80, 82]);
+      const glass = col([40, 62, 78]);
+
+      const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.05, 11, 12), mat(body));
+      fuselage.rotation.x = Math.PI / 2;
+      g.add(fuselage);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(1.15, 14, 10), mat(body));
+      nose.position.z = -5.4;
+      nose.scale.set(1, 0.95, 1.35);
+      g.add(nose);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.55, 3.6), mat(body));
+      wing.position.set(0, 0.35, 0.5);
+      g.add(wing);
+      const wingtipL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 3.0), mat(dark));
+      wingtipL.position.set(-8.6, -0.05, 0.5);
+      g.add(wingtipL);
+      const wingtipR = wingtipL.clone();
+      wingtipR.position.x = 8.6;
+      g.add(wingtipR);
+      const tailPlane = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.45, 1.9), mat(body));
+      tailPlane.position.set(0, 1.0, 5.0);
+      g.add(tailPlane);
+      for (const side of [-1, 1]) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.6, 1.9), mat(body));
+        fin.position.set(side * 3.5, 2.1, 5.0);
+        fin.rotation.z = side * 0.18;
+        g.add(fin);
+        const engine = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.95, 4.4, 10), mat(body));
+        engine.rotation.x = Math.PI / 2;
+        engine.position.set(side * 2.55, 1.25, 1.8);
+        g.add(engine);
+        const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.4, 10), mat(dark));
+        intake.rotation.x = Math.PI / 2;
+        intake.position.set(side * 2.55, 1.25, -0.55);
+        g.add(intake);
+        const gear = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 2.0), mat(dark));
+        gear.position.set(side * 2.2, -1.15, -0.6);
+        g.add(gear);
+      }
+      const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), mat(glass));
+      cockpit.position.set(0, 1.05, -3.3);
+      cockpit.scale.set(1, 0.8, 1.9);
+      g.add(cockpit);
+      const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 3.4, 7), mat(dark));
+      gun.rotation.x = Math.PI / 2;
+      gun.position.set(0, -0.75, -6.0);
+      g.add(gun);
+      const storeSpots = [[-2.6, 0.5], [-4.2, 0.5], [-5.8, 0.5], [2.6, 0.5], [4.2, 0.5], [5.8, 0.5]];
+      for (const [x, z] of storeSpots) {
+        const isBomb = Math.abs(x) > 5.2;
+        const store = new THREE.Mesh(
+          isBomb ? new THREE.SphereGeometry(0.55, 8, 6) : new THREE.CylinderGeometry(0.28, 0.28, 2.6, 7),
+          mat(dark));
+        store.rotation.x = Math.PI / 2;
+        store.position.set(x, -0.45, z);
+        g.add(store);
+        this.storeMeshes.push(store);
+      }
+      for (const [side, color] of [[-1, 0xff3c32], [1, 0x3cff6e]]) {
+        const light = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 5), new THREE.MeshBasicMaterial({ color }));
+        light.position.set(side * 8.8, 0.55, 0.5);
+        g.add(light);
+        this.navLights.push(light);
+      }
     }
 
     this.plane = g;
+    this.vehicleType = vehicleType;
     this.scene.add(g);
   }
 
@@ -618,10 +698,17 @@ export class View3D {
       return;
     }
     this.targets = world.targets;
+    const disposeObj = (obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material.dispose();
+      }
+      for (const c of obj.children || []) disposeObj(c);
+    };
     while (this.targetGroup.children.length) {
       const child = this.targetGroup.children.pop();
-      child.geometry.dispose();
-      child.material.dispose();
+      disposeObj(child);
     }
     const look = world.look;
     for (const target of world.targets) {
@@ -632,64 +719,195 @@ export class View3D {
   }
 
   targetMesh(t, look) {
-    const color = col(tinted(t.color, look));
-    const mat = new THREE.MeshLambertMaterial({ color });
-    let geo;
+    const tint = (rgb) => col(tinted(rgb, look));
+    const mat = (rgb, opts = {}) => new THREE.MeshLambertMaterial({ color: tint(rgb), ...opts });
+    const baseMat = mat(t.color);
+    const metal = mat([150, 154, 160]);
+    const dark = mat([45, 48, 54]);
+    const olive = mat([88, 96, 72]);
+    const sand = mat([150, 136, 110]);
+    const danger = mat([200, 70, 50]);
     const r = t.radius, h = t.height;
+    const g = new THREE.Group();
+    const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set(x, y, z);
+      if (rx || ry || rz) mesh.rotation.set(rx, ry, rz);
+      g.add(mesh);
+      return mesh;
+    };
+
     switch (t.kind) {
       case 'storage':
-      case 'depot':
-        geo = new THREE.CylinderGeometry(r, r, h, 12);
+      case 'depot': {
+        // Fuel/crude tank: cylinder, dome, bands, ladder, pipes
+        const body = mat(t.kind === 'storage' ? [190, 194, 198] : [98, 106, 82]);
+        const band = mat(t.kind === 'storage' ? [170, 174, 178] : [78, 86, 64]);
+        add(new THREE.CylinderGeometry(r, r * 1.02, h * 0.82, 16), body, 0, h * 0.41, 0);
+        add(new THREE.CylinderGeometry(r * 0.98, r, h * 0.1, 16), band, 0, h * 0.87, 0);
+        add(new THREE.SphereGeometry(r * 0.98, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), body, 0, h * 0.82, 0);
+        add(new THREE.TorusGeometry(r * 0.82, 0.25, 6, 16), dark, 0, h * 0.55, 0, Math.PI / 2, 0, 0);
+        add(new THREE.TorusGeometry(r * 0.82, 0.25, 6, 16), dark, 0, h * 0.28, 0, Math.PI / 2, 0, 0);
+        add(new THREE.BoxGeometry(0.4, h * 0.8, 0.4), metal, r * 0.92, h * 0.4, 0);
+        add(new THREE.CylinderGeometry(0.35, 0.35, r * 0.8, 6), metal, r * 0.65, h * 0.25, r * 0.2, 0, 0, Math.PI / 2);
+        add(new THREE.CylinderGeometry(0.5, 0.5, 1.8, 8), danger, -r * 0.35, h * 0.95, r * 0.35);
         break;
-      case 'column':
-      case 'flare':
-        geo = new THREE.CylinderGeometry(r * 0.55, r * 0.75, h, 8);
-        break;
-      case 'tower':
-        geo = new THREE.BoxGeometry(1.6, h, 1.6);
-        break;
-      case 'derrick':
-        geo = new THREE.BoxGeometry(2.4, h, 2.4);
-        break;
-      case 'radar': {
-        const group = new THREE.Group();
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 4, 8), mat);
-        base.position.y = 2;
-        const dish = new THREE.Mesh(new THREE.BoxGeometry(7, 4.4, 0.5), mat);
-        dish.position.y = 7.4;
-        dish.rotation.x = -0.35;
-        group.add(base, dish);
-        group.position.set(t.x, t.y, -t.z);
-        return group;
       }
-      case 'aaa':
-        geo = new THREE.BoxGeometry(r * 2, h, r * 2);
+      case 'column': {
+        // Distillation column: tall cylinder, rings, pipes, cap
+        add(new THREE.CylinderGeometry(r * 0.55, r * 0.75, h, 12), mat([175, 178, 172]), 0, h / 2, 0);
+        for (const fy of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+          add(new THREE.TorusGeometry(r * (0.58 + fy * 0.08), 0.35, 6, 14), metal, 0, h * fy, 0, Math.PI / 2, 0, 0);
+        }
+        add(new THREE.CylinderGeometry(r * 0.7, r * 0.55, h * 0.08, 12), metal, 0, h * 0.96, 0);
+        add(new THREE.CylinderGeometry(0.35, 0.35, h * 0.45, 6), dark, r * 0.8, h * 0.35, 0);
+        add(new THREE.CylinderGeometry(0.35, 0.35, r * 1.4, 6), dark, r * 0.45, h * 0.55, 0, 0, Math.PI / 2);
+        add(new THREE.BoxGeometry(r * 1.8, h * 0.12, r * 1.8), mat([120, 124, 128]), 0, h * 0.06, 0);
         break;
-      case 'sam':
-        geo = new THREE.BoxGeometry(r * 2, h * 0.7, r * 2.6);
+      }
+      case 'flare': {
+        // Flare stack: pipe, platform, tip
+        add(new THREE.CylinderGeometry(r * 0.35, r * 0.55, h * 0.92, 8), mat([140, 142, 145]), 0, h * 0.46, 0);
+        add(new THREE.CylinderGeometry(r * 0.7, r * 0.7, h * 0.04, 10), metal, 0, h * 0.75, 0);
+        add(new THREE.CylinderGeometry(r * 0.5, r * 0.35, h * 0.08, 8), dark, 0, h * 0.96, 0);
+        add(new THREE.CylinderGeometry(r * 0.18, r * 0.3, h * 0.05, 8), mat([255, 140, 40]), 0, h * 1.0, 0);
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          add(new THREE.BoxGeometry(0.3, h * 0.5, 0.3), metal, Math.cos(a) * r * 0.45, h * 0.25, Math.sin(a) * r * 0.45);
+        }
         break;
-      default:
-        geo = new THREE.BoxGeometry(r * 2, h, r * (t.alongX ? 2 : 1.2));
+      }
+      case 'tower': {
+        // Radio tower: tapered lattice frame with platforms and antenna
+        const leg = mat([75, 70, 64]);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          add(new THREE.BoxGeometry(0.45, h, 0.45), leg, sx * 1.8, h / 2, sz * 1.8);
+        }
+        for (let i = 0; i < 6; i++) {
+          const fy = (i + 1) / 7;
+          const w = 1.8 * (1 - fy * 0.35);
+          add(new THREE.BoxGeometry(w * 2.2, 0.25, 0.25), metal, 0, h * fy, w);
+          add(new THREE.BoxGeometry(w * 2.2, 0.25, 0.25), metal, 0, h * fy, -w);
+          add(new THREE.BoxGeometry(0.25, 0.25, w * 2.2), metal, w, h * fy, 0);
+          add(new THREE.BoxGeometry(0.25, 0.25, w * 2.2), metal, -w, h * fy, 0);
+        }
+        add(new THREE.BoxGeometry(3.2, 0.5, 3.2), metal, 0, h * 0.7, 0);
+        add(new THREE.CylinderGeometry(0.18, 0.18, h * 0.35, 6), mat([220, 60, 50]), 0, h * 1.12, 0);
+        add(new THREE.SphereGeometry(0.45, 8, 8), danger, 0, h * 1.3, 0);
+        break;
+      }
+      case 'derrick': {
+        // Oil derrick: A-frame, crossbeams, pump base
+        const beam = mat([85, 72, 58]);
+        for (const sx of [-1, 1]) {
+          add(new THREE.BoxGeometry(0.5, h * 1.05, 0.5), beam, sx * 2.2, h * 0.5, -1.8, 0.18, 0, sx * -0.08);
+          add(new THREE.BoxGeometry(0.5, h * 1.05, 0.5), beam, sx * 2.2, h * 0.5, 1.8, -0.18, 0, sx * -0.08);
+        }
+        for (const fy of [0.25, 0.45, 0.65, 0.82]) {
+          const w = 2.2 * (1 - fy * 0.45);
+          add(new THREE.BoxGeometry(w * 2, 0.3, 0.3), metal, 0, h * fy, 1.6 * (1 - fy * 0.3));
+          add(new THREE.BoxGeometry(w * 2, 0.3, 0.3), metal, 0, h * fy, -1.6 * (1 - fy * 0.3));
+          add(new THREE.BoxGeometry(0.3, 0.3, 3.2 * (1 - fy * 0.3)), metal, w, h * fy, 0);
+          add(new THREE.BoxGeometry(0.3, 0.3, 3.2 * (1 - fy * 0.3)), metal, -w, h * fy, 0);
+        }
+        add(new THREE.BoxGeometry(5.5, 1.2, 4.0), mat([70, 74, 80]), 0, 0.6, 0);
+        add(new THREE.BoxGeometry(2.2, 0.8, 1.2), mat([110, 80, 50]), 1.2, 1.6, 0);
+        add(new THREE.CylinderGeometry(0.3, 0.3, h * 0.25, 6), metal, 0, h * 0.92, 0);
+        break;
+      }
+      case 'radar': {
+        const base = mat([185, 188, 182]);
+        add(new THREE.CylinderGeometry(2.8, 3.4, 2.2, 10), base, 0, 1.1, 0);
+        add(new THREE.CylinderGeometry(1.4, 1.8, h * 0.45, 10), base, 0, h * 0.35, 0);
+        add(new THREE.BoxGeometry(5.2, 1.0, 5.2), metal, 0, h * 0.58, 0);
+        // Dish
+        add(new THREE.SphereGeometry(3.2, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat([210, 214, 218]), 0, h * 0.72, 0, -Math.PI / 2.5, 0, 0);
+        add(new THREE.CylinderGeometry(0.25, 0.25, 3.2, 6), dark, 0, h * 0.72, 1.2, Math.PI / 2.5, 0, 0);
+        add(new THREE.SphereGeometry(0.5, 8, 8), danger, 0, h * 0.92, -1.8);
+        add(new THREE.CylinderGeometry(0.18, 0.18, 2.5, 6), metal, 1.8, h * 0.72, -0.8, 0, 0, 0.3);
+        break;
+      }
+      case 'aaa': {
+        // Anti-aircraft gun: sandbag/platform base, turret, twin barrels
+        add(new THREE.CylinderGeometry(r * 1.1, r * 1.3, 1.0, 12), mat([110, 100, 75]), 0, 0.5, 0);
+        add(new THREE.BoxGeometry(r * 2.2, 0.8, r * 2.2), olive, 0, 1.2, 0);
+        add(new THREE.CylinderGeometry(r * 0.7, r * 0.85, 1.4, 10), mat([78, 86, 64]), 0, 2.1, 0);
+        add(new THREE.SphereGeometry(r * 0.55, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat([72, 80, 58]), 0, 2.8, 0);
+        // Twin barrels
+        for (const sx of [-0.45, 0.45]) {
+          add(new THREE.CylinderGeometry(0.22, 0.28, 4.8, 8), dark, sx, 3.5, 1.8, Math.PI / 2.4, 0, 0);
+          add(new THREE.CylinderGeometry(0.32, 0.32, 0.5, 8), metal, sx, 3.05, 0.35, Math.PI / 2.4, 0, 0);
+        }
+        add(new THREE.BoxGeometry(1.4, 0.5, 1.6), dark, 0, 2.9, -0.2);
+        break;
+      }
+      case 'sam': {
+        // SAM launcher: vehicle body, launcher rails, missiles, radar
+        const bodyColor = mat(t.color);
+        add(new THREE.BoxGeometry(r * 1.8, 1.2, r * 2.8), bodyColor, 0, 1.1, 0);
+        add(new THREE.BoxGeometry(r * 1.6, 0.8, r * 1.2), dark, 0, 2.0, -r * 0.5);
+        // Wheels/tracks
+        for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
+          add(new THREE.CylinderGeometry(0.55, 0.55, 0.5, 8), dark, sx * r * 0.95, 0.55, -r + i * r, 0, 0, Math.PI / 2);
+        }
+        // Launcher pack
+        add(new THREE.BoxGeometry(r * 1.6, 0.6, r * 2.0), metal, 0, 2.7, r * 0.2, -0.45, 0, 0);
+        for (const sx of [-0.55, 0.55]) for (const sz of [-0.35, 0.35]) {
+          add(new THREE.CylinderGeometry(0.22, 0.22, 3.8, 8), mat([210, 214, 218]), sx * 1.2, 3.3, r * 0.2 + sz * 1.2, -0.45 + Math.PI / 2, 0, 0);
+          add(new THREE.CylinderGeometry(0.24, 0.18, 0.35, 8), danger, sx * 1.2, 4.55, r * 0.2 + sz * 1.2 - 1.15, -0.45 + Math.PI / 2, 0, 0);
+        }
+        // Sensor
+        add(new THREE.CylinderGeometry(0.15, 0.15, 1.6, 6), metal, -r * 0.5, 3.2, -r * 0.8);
+        add(new THREE.BoxGeometry(1.2, 0.7, 0.15), mat([200, 204, 208]), -r * 0.5, 4.0, -r * 0.8, 0.2, 0, 0);
+        break;
+      }
+      case 'vehicle': {
+        // Tank: hull, tracks, turret, barrel
+        const bodyColor = mat(t.color);
+        const track = dark;
+        add(new THREE.BoxGeometry(r * 2.1, 1.3, r * 1.5), bodyColor, 0, 1.15, 0); // hull
+        add(new THREE.BoxGeometry(r * 2.3, 0.7, r * 0.35), track, 0, 0.55, -r * 0.62); // left track
+        add(new THREE.BoxGeometry(r * 2.3, 0.7, r * 0.35), track, 0, 0.55, r * 0.62); // right track
+        for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) {
+          add(new THREE.CylinderGeometry(0.38, 0.38, 0.4, 8), mat([60, 62, 66]), -r * 0.75 + i * r * 0.5, 0.45, sx * r * 0.62, 0, 0, Math.PI / 2);
+        }
+        add(new THREE.CylinderGeometry(r * 0.62, r * 0.72, 0.9, 10), mat([Math.max(0, t.color[0] - 15), Math.max(0, t.color[1] - 15), Math.max(0, t.color[2] - 15)]), -r * 0.05, 2.15, 0);
+        add(new THREE.BoxGeometry(r * 0.5, 0.35, r * 0.4), dark, -r * 0.3, 2.55, 0); // hatch
+        add(new THREE.CylinderGeometry(0.2, 0.24, r * 2.6, 8), metal, r * 1.1, 2.2, 0, 0, 0, Math.PI / 2); // barrel
+        add(new THREE.CylinderGeometry(0.32, 0.32, 0.5, 8), dark, r * 0.25, 2.2, 0, 0, 0, Math.PI / 2); // mantlet
+        break;
+      }
+      default: {
+        add(new THREE.BoxGeometry(r * 2, h, r * (t.alongX ? 2 : 1.2)), baseMat, 0, h / 2, 0);
+      }
     }
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(t.x, t.y + h / 2, -t.z);
-    if (t.alongX === false) mesh.rotation.y = Math.PI / 2;
-    return mesh;
+
+    g.position.set(t.x, t.y, -t.z);
+    if (t.alongX === false) g.rotation.y = Math.PI / 2;
+    return g;
   }
 
   // --- The plane, its stores and the weapons in flight ---
 
   syncPlane(game) {
     const p = game.plane;
+    const vt = p.vehicleType || 'a10';
+    if (this.vehicleType !== vt) this.buildPlane(vt);
     this.plane.visible = game.state !== 'crashed';
     this.plane.position.set(p.x, p.y, -p.z);
     this.bodyQuaternion(this.plane.quaternion, p.yaw, p.pitch, p.roll);
 
-    const stores = game.stores();
-    this.storeMeshes.forEach((mesh, k) => { mesh.visible = stores[k]; });
+    const stores = game.stores ? game.stores() : [];
+    this.storeMeshes.forEach((mesh, k) => { mesh.visible = !!stores[k]; });
 
     const night = this.look && this.look.night;
     for (const light of this.navLights) light.visible = Boolean(night);
+    if (this.rotorParts) {
+      for (const r of this.rotorParts) {
+        const ax = r.axis || 'y';
+        r.mesh.rotation[ax] += r.speed * 0.016;
+      }
+    }
   }
 
   /** Orientation in the mirrored world for anything modelled nose-first along -Z. */

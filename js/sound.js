@@ -39,6 +39,7 @@ class Sound {
     this.muted = false;
     this.paused = false;
     this.volume = 1.0;
+    this.engineVolume = 1.0;
     this.voices = 0;
     this.timers = { stall: 0, fuel: 0, impact: 0, warning: 0 };
     this.levels = {};
@@ -215,6 +216,11 @@ class Sound {
     this.volume = clamp(volume, 0, 1);
   }
 
+  /** Engine/turbine volume, 0..1, on top of master volume. */
+  setEngineVolume(volume) {
+    this.engineVolume = clamp(volume, 0, 1);
+  }
+
   play(name, volume = 1.0) {
     volume *= this.volume;
     if (!this.enabled || this.muted || volume <= 0.01 || this.voices >= MAX_VOICES) return;
@@ -276,7 +282,8 @@ class Sound {
       let level = this.levels[name];
       level += (targets[name] - level) * Math.min(1, rate * dt);
       this.levels[name] = level;
-      this.loops[name].gain.value = this.muted ? 0 : level * this.volume;
+      const vol = (name === "engine" || name === "whine" || name === "wind") ? this.volume * this.engineVolume : this.volume;
+      this.loops[name].gain.value = this.muted ? 0 : level * vol;
     }
     if (flying && missileWarning && this.timers.warning <= 0) {
       this.timers.warning = 0.16; // fast, urgent beeping while a missile is chasing us

@@ -43,7 +43,7 @@ const TARGET_SPECS = {
   column: [16, 200, "columna de destilación"],
   flare: [8, 100, "antorcha"],
   derrick: [10, 120, "torre de petróleo"],
-  vehicle: [6, 100, "vehículo"],
+  vehicle: [6, 100, "tanque"],
   tower: [10, 150, "torre de radio"],
   radar: [10, 180, "radar"],
   depot: [8, 80, "depósito de combustible"],

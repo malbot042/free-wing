@@ -136,13 +136,21 @@ export class Menus {
 
   controlsBox(y) {
     const climb = SETTINGS.invertPitch ? '↓ / ↑' : '↑ / ↓';
-    const rows = [
+    const apache = SETTINGS.vehicle === 'apache';
+    const rows = apache ? [
+      [climb, 'CÍCLICO PITCH'], ['← →', 'CÍCLICO ROLL'],
+      ['W / S', 'COLECTIVO SUBIR / BAJAR'], ['ESPACIO', 'DISPARAR ARMA'],
+      ['X', 'CAMBIAR ARMA'], ['TAB', 'ELEGIR BLANCO'],
+      ['A / D', 'PEDALES YAW'], ['Q / E', 'PEDALES YAW'],
+      ['C / V', 'CAMBIAR VISTA'], ['F', 'BENGALAS'],
+      ['H · I · N · Z', 'HUD CASCO · INSTR. · SONIDO · ZOOM MAPA'], ['P / ESC', 'PAUSA'],
+    ] : [
       [climb, 'MORRO ARRIBA / ABAJO'], ['← →', 'GIRAR'],
-      ['W / S', 'ACELERAR / FRENAR'], ['ESPACIO', 'CAÑÓN GAU-8'],
-      ['M · X', 'ARMA · CAMBIAR'], ['TAB', 'ELEGIR BLANCO'],
+      ['W / S', 'ACELERAR / FRENAR'], ['ESPACIO', 'DISPARAR ARMA'],
+      ['X', 'CAMBIAR ARMA'], ['TAB', 'ELEGIR BLANCO'],
       ['A / D', 'GIRA SOBRE EL EJE, SIN VIRAR'], ['Q / E', 'TONEL DE ESQUIVA'],
-      ['C / V', 'VISTA OBJETIVO / FRONTAL'], ['F', 'BENGALAS'],
-      ['I · N', 'INSTRUMENTOS · SONIDO'], ['P / ESC', 'PAUSA'],
+      ['C / V', 'CAMBIAR VISTA'], ['F', 'BENGALAS'],
+      ['H · I · N · Z', 'HUD CASCO · INSTR. · SONIDO · ZOOM MAPA'], ['P / ESC', 'PAUSA'],
     ];
     this.box(30, y, UW - 60, 84);
     rows.forEach(([k, d], i) => {
@@ -269,7 +277,7 @@ export class Menus {
   }
 
   keySelect(k) {
-    const rows = 6;
+    const rows = 7;
     if (k === 'Escape') { this.openMenu(); return; }
     if (k === 'ArrowUp' || k === 'KeyW') { this.selectSel = (this.selectSel + rows - 1) % rows; this.game.sound.play('lock', 0.3); }
     else if (k === 'ArrowDown' || k === 'KeyS') { this.selectSel = (this.selectSel + 1) % rows; this.game.sound.play('lock', 0.3); }
@@ -285,23 +293,28 @@ export class Menus {
       this.scenario = mod(this.scenario + d, SCENARIOS.length);
       this.backdrop();
     } else if (this.selectSel === 1) {
+      const i = VEHICLES.indexOf(s.vehicle);
+      s.vehicle = VEHICLES[mod(i + d, VEHICLES.length)];
+      s.save();
+      g.sound.play('lock', 0.3);
+    } else if (this.selectSel === 2) {
       const i = DIFF_NAMES.indexOf(s.difficulty);
       s.difficulty = DIFF_NAMES[mod(i + d, DIFF_NAMES.length)];
       s.save();
       g.sound.play('lock', 0.3);
-    } else if (this.selectSel === 2) {
+    } else if (this.selectSel === 3) {
       const i = TIMES_OF_DAY.indexOf(s.timeOfDay);
       s.timeOfDay = TIMES_OF_DAY[mod(i + d, TIMES_OF_DAY.length)];
       s.save();
       g.applySetting('timeOfDay');
       g.sound.play('lock', 0.3);
-    } else if (this.selectSel === 3) {
+    } else if (this.selectSel === 4) {
       const i = WEATHERS.indexOf(s.weather);
       s.weather = WEATHERS[mod(i + d, WEATHERS.length)];
       s.save();
       g.applySetting('weather');
       g.sound.play('lock', 0.3);
-    } else if (this.selectSel === 4) {
+    } else if (this.selectSel === 5) {
       const i = VIEW_NAMES.indexOf(s.view);
       s.view = VIEW_NAMES[mod(i + d, VIEW_NAMES.length)];
       s.save();
@@ -315,6 +328,7 @@ export class Menus {
     const yes = (v) => (v ? 'SÍ' : 'NO');
     return [
       ['volume', 'VOLUMEN', s.volume],
+      ['engine', 'VOLUMEN DEL MOTOR', s.engine],
       ['keySens', 'SENSIBILIDAD TECLADO', s.keySens],
       ['autoLevel', 'ESTABILIZAR AL SOLTAR', yes(s.autoLevel)],
       ['sound', 'SONIDO', this.game.sound.muted ? 'NO (N)' : 'SÍ'],
@@ -333,6 +347,7 @@ export class Menus {
   optChange(name, d) {
     const s = SETTINGS, g = this.game;
     if (name === 'volume') s.volume = clamp(s.volume + 10 * d, 0, 100);
+    else if (name === 'engine') s.engine = clamp(s.engine + 10 * d, 0, 100);
     else if (name === 'keySens') s.keySens = clamp(s.keySens + 10 * d, 10, 100);
     else if (name === 'sound') g.sound.toggleMute();
     else if (name === 'difficulty') {
@@ -421,16 +436,17 @@ export class Menus {
 
   drawMenu() {
     this.shade(0.25);
-    this.text('ALAS LIBRES', UW / 2, 18, '#000', 6, 'center', null);
-    this.text('ALAS LIBRES', UW / 2 - 1, 16, '#ffd23a', 6, 'center', '#a05a10');
-    this.roundel(58, 62, 11);
-    this.roundel(UW - 58, 62, 11);
-    this.text('A-10 THUNDERBOLT II', UW / 2, 54, '#7fd0ff', 1.1, 'center');
-    this.text('ATAQUE A TIERRA', UW / 2, 64, '#8a9ab0', 1, 'center');
+    const title = (VEHICLE_NAMES[SETTINGS.vehicle] || C.TITLE).toUpperCase();
+    this.text(title, UW / 2, 18, '#000', 4.2, 'center', null);
+    this.text(title, UW / 2 - 1, 16, '#ffd23a', 4.2, 'center', '#a05a10');
+    this.roundel(46, 58, 11);
+    this.roundel(UW - 46, 58, 11);
+    this.text('SIMULADOR DE ATAQUE A TIERRA', UW / 2, 50, '#7fd0ff', 1.1, 'center');
+    this.text('GAU-8 · MAVERICK · MK-82 · HYDRA', UW / 2, 62, '#8a9ab0', 1, 'center');
 
     const items = [
       ['MISIÓN', 'ELIGE ESCENARIO, DIFICULTAD, HORA Y TIEMPO; DESPEGA DESDE LA PISTA'],
-      ['OPCIONES', 'VOLUMEN, SONIDO, MORRO, CRT, INSTRUMENTOS Y PANTALLA COMPLETA'],
+      ['OPCIONES', 'VOLUMEN, MOTOR, SONIDO, MORRO, CRT, INSTRUMENTOS Y PANTALLA COMPLETA'],
       ['CONTROLES', 'TECLAS DE VUELO, GIROS, TONELES, ARMAS Y REPOSTAJE'],
     ];
     items.forEach(([name, desc], i) => {
@@ -448,14 +464,24 @@ export class Menus {
     this.text('CONTROLES', UW / 2, 12, '#ffd23a', 3, 'center');
     this.controlsBox(42);
     this.box(30, 144, UW - 60, 100);
-    const lines = [
-      'MANTÉN EL CAÑÓN CON ESPACIO: 1.150 PROYECTILES.',
+    const apache = SETTINGS.vehicle === 'apache';
+    const lines = apache ? [
+      'X ROTA EL ARMAMENTO: CAÑÓN, MAVERICK, BOMBAS Y COHETES.',
+      'ESPACIO DISPARA EL ARMA SELECCIONADA (CAÑÓN: MANTENER).',
+      'W/S CONTROLAN EL COLECTIVO: SUBIR Y BAJAR.',
+      'FLECHAS: CÍCLICO PARA INCLINAR Y MOVER EL HELICÓPTERO.',
+      'A/D SON PEDALES DE YAW; Q/E TAMBIÉN GIRAN EL MORRO.',
+      'TAB FIJA BLANCO VISIBLE EN RADAR; F SUELTA BENGALAS.',
+      'C/V CAMBIAN LA VISTA; H CICLA EL HUD DEL CASCO.',
+      'ATERRIZA SUAVE Y DETENTE PARA REPOSTAR, REARMAR Y REPARAR.',
+    ] : [
+      'X ROTA EL ARMAMENTO: CAÑÓN, MAVERICK, BOMBAS Y COHETES.',
+      'ESPACIO DISPARA EL ARMA SELECCIONADA (CAÑÓN: MANTENER).',
       'GIRA CON LAS FLECHAS; MANTÉN ↑/↓ PARA EL LOOP COMPLETO.',
       'A/D GIRAN EL AVIÓN SOBRE SU EJE, SIN VIRAR (MANTENER).',
       'Q/E HACEN UN TONEL DE ESQUIVA SUAVE, CON DERIVA LATERAL.',
-      'MAVERICK, BOMBAS Y COHETES SE ELIGEN CON X Y SE LANZAN CON M.',
-      'TAB FIJA EL BLANCO MÁS CERCANO AL MORRO; F SUELTA BENGALAS.',
-      'C: VISTA DEL OBJETIVO DEL RADAR. V: VISTA FRONTAL DEL AVIÓN.',
+      'TAB FIJA EL BLANCO VISIBLE EN EL RADAR; F SUELTA BENGALAS.',
+      'C/V CAMBIAN LA VISTA; H CICLA EL HUD DEL CASCO: VERDE, ROJO, AMARILLO, BLANCO.',
       'ATERRIZA EN LA PISTA Y DETENTE PARA REPOSTAR, REARMAR Y REPARAR.',
     ];
     lines.forEach((line, i) => this.text(line, 36, 152 + i * 12, '#c8d0e0', 1, 'left', '#000', UW - 72));
@@ -467,6 +493,7 @@ export class Menus {
     const best = this.record();
     const rows = [
       ['ESCENARIO', sc.name],
+      ['VEHÍCULO', (VEHICLE_NAMES[SETTINGS.vehicle] || SETTINGS.vehicle).toUpperCase()],
       ['DIFICULTAD', SETTINGS.difficulty.toUpperCase()],
       ['HORA', SETTINGS.timeOfDay.toUpperCase()],
       ['TIEMPO', SETTINGS.weather.toUpperCase()],
@@ -479,7 +506,7 @@ export class Menus {
     rows.forEach(([label, value], i) => {
       const y = 32 + i * 20, sel = i === this.selectSel;
       this.box(8, y - 4, 224, 17, sel ? SEL : 'rgba(2,6,18,0.75)', sel ? '#ffd23a' : LINE);
-      if (i === 5) {
+      if (i === 6) {
         this.text(value, 120, y + 1, sel ? '#7dff3a' : '#c8d0e0', 1.1, 'center');
         return;
       }
@@ -560,7 +587,7 @@ export class Menus {
     });
     this.controlsBox(132);
     const sound = this.game.sound.muted ? 'NO' : 'SÍ';
-    this.text(`VOLUMEN ${SETTINGS.volume} · SONIDO ${sound} · VISIÓN ${SETTINGS.view.toUpperCase()} · CRT ${SETTINGS.crt ? 'SÍ' : 'NO'}`, UW / 2, 232, '#8a9ab0', 1, 'center');
+    this.text(`VOLUMEN ${SETTINGS.volume} · MOTOR ${SETTINGS.engine} · SONIDO ${sound} · CRT ${SETTINGS.crt ? 'SÍ' : 'NO'}`, UW / 2, 232, '#8a9ab0', 1, 'center');
     this.text('PUNTOS ' + this.game.score + ' · MISIÓN ' + this.game.world.mission, UW / 2, 244, '#7fd0ff', 1, 'center');
   }
 

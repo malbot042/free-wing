@@ -73,70 +73,87 @@ class Minimap {
   constructor() {
     this.key = null;
     this.image = makeCanvas(C.MINIMAP_TILES, C.MINIMAP_TILES);
+    this.zoomIndex = 0;
+    this.zooms = [1, 1.6, 0.65]; // 1=normal, >1=zoom in, <1=zoom out
   }
 
-  /** Repaint the terrain picture when the plane moves to another tile. */
+  get zoom() { return this.zooms[this.zoomIndex] || 1; }
+
+  cycleZoom() {
+    this.zoomIndex = (this.zoomIndex + 1) % this.zooms.length;
+    this.key = null; // force repaint
+  }
+
+  /** Repaint the terrain picture when the plane moves to another tile or zoom changes. */
   prepare(world, plane) {
     const n = C.MINIMAP_TILES;
+    const z = this.zoom;
+    const tileSpan = Math.max(4, Math.round(n / z));
     const ci = Math.floor(plane.x / world.size), cj = Math.floor(plane.z / world.size);
-    const key = `${ci},${cj},${world.sc.key},${world.look.timeOfDay}`;
+    const key = `${ci},${cj},${tileSpan},${world.sc.key},${world.look.timeOfDay}`;
     if (key === this.key && this.world === world) return;
     this.key = key;
     this.world = world;
+    this.tileSpan = tileSpan;
     const g = this.image.getContext("2d");
     const img = g.createImageData(n, n);
     for (let a = 0; a < n; a++) {
       for (let b = 0; b < n; b++) {
-        const c = world.tile(ci - (n >> 1) + a, cj + (n >> 1) - b).lit;
+        const wx = ci - tileSpan / 2 + (a / n) * tileSpan;
+        const wz = cj + tileSpan / 2 - (b / n) * tileSpan;
+        const c = world.tile(Math.floor(wx), Math.floor(wz)).lit;
         const k = (b * n + a) * 4;
-        img.data[k] = c[0];
-        img.data[k + 1] = c[1];
-        img.data[k + 2] = c[2];
-        img.data[k + 3] = 255;
+        img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
       }
     }
     g.putImageData(img, 0, 0);
   }
 
-  draw(ctx, world, plane, targets, locked) {
-    const size = cornerSize();
-    const rect = { x: 10, y: 10, w: size, h: size };
+  draw(ctx, world, plane, targets, locked, rect) {
+    const size = rect ? Math.min(rect.w, rect.h) : cornerSize();
+    const r = rect || { x: 10, y: 10, w: size, h: size };
+    const x0 = r.x + Math.floor((r.w - size) / 2);
+    const y0 = r.y + Math.floor((r.h - size) / 2);
     const n = C.MINIMAP_TILES;
     const tile = world.size;
-    const ci = Math.floor(plane.x / tile), cj = Math.floor(plane.z / tile);
     this.prepare(world, plane);
+    const tileSpan = this.tileSpan || n;
+    const ci = Math.floor(plane.x / tile), cj = Math.floor(plane.z / tile);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.image, rect.x, rect.y, size, size);
+    ctx.drawImage(this.image, x0, y0, size, size);
     ctx.imageSmoothingEnabled = true;
-    strokeRectIn(ctx, FRAME, rect.x, rect.y, size, size, 3);
+    strokeRectIn(ctx, FRAME, x0, y0, size, size, 2);
 
-    const leftX = (ci - (n >> 1)) * tile;
-    const topZ = (cj + (n >> 1) + 1) * tile;
-    const scale = size / (n * tile);
-    const toMap = (x, z) => [rect.x + (x - leftX) * scale, rect.y + (topZ - z) * scale];
-    const inside = (p) => p[0] >= rect.x && p[0] < rect.x + size && p[1] >= rect.y && p[1] < rect.y + size;
+    const leftX = (ci - tileSpan / 2) * tile;
+    const topZ = (cj + tileSpan / 2) * tile;
+    const scale = size / (tileSpan * tile);
+    const toMap = (x, z) => [x0 + (x - leftX) * scale, y0 + (topZ - z) * scale];
+    const inside = (p) => p[0] >= x0 && p[0] < x0 + size && p[1] >= y0 && p[1] < y0 + size;
 
     const rw = world.runway;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(rect.x + 3, rect.y + 3, size - 6, size - 6);
+    ctx.rect(x0 + 2, y0 + 2, size - 4, size - 4);
     ctx.clip();
     drawLine(ctx, RUNWAY_COLOR, toMap(rw.x, rw.z - rw.length / 2), toMap(rw.x, rw.z + rw.length / 2),
-      Math.max(3, Math.trunc(rw.width * scale) + 2));
-    ctx.restore();
+      Math.max(2, Math.trunc(rw.width * scale) + 1));
     for (const t of targets) {
       const p = toMap(t.x, t.z);
       if (!inside(p)) continue;
       ctx.fillStyle = t.alive ? BLIP : WRECK;
       ctx.fillRect(p[0] - 2, p[1] - 2, 4, 4);
-      if (t === locked) ringCircle(ctx, LOCK, p, 6, 2);
+      if (t === locked) ringCircle(ctx, LOCK, p, 5, 1.5);
     }
+    ctx.restore();
 
     const [px, py] = toMap(plane.x, plane.z);
-    const a = plane.yaw; // north-up map: heading 0 points up, 90 points right
-    const rot = (u, v) => [px + u * Math.cos(a) + v * Math.sin(a), py + u * Math.sin(a) - v * Math.cos(a)];
-    fillPoly(ctx, "#fff", [rot(0, 8), rot(-5, -5), rot(0, -2), rot(5, -5)]);
-    smallLabel(ctx, "N", "#fff", rect.x + size / 2, rect.y + 4);
-    smallLabel(ctx, world.sc.name, "rgb(230,232,238)", rect.x + size / 2, rect.y + size + 3);
+    if (inside([px, py])) {
+      const a = plane.yaw;
+      const rot = (u, v) => [px + u * Math.cos(a) + v * Math.sin(a), py + u * Math.sin(a) - v * Math.cos(a)];
+      fillPoly(ctx, "#fff", [rot(0, 7), rot(-4, -4), rot(0, -2), rot(4, -4)]);
+    }
+    smallLabel(ctx, "N", "#fff", x0 + size / 2, y0 + 3);
+    const zLabel = this.zoomIndex === 0 ? "" : this.zoom > 1 ? " +" : " -";
+    smallLabel(ctx, `MAPA${zLabel}`, "rgb(230,232,238)", x0 + size / 2, y0 + size - 14);
   }
 }

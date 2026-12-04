@@ -8,10 +8,12 @@ class Plane {
   constructor() {
     this.sprites = new Map(); // one sprite per combination of stores and light
     this.stores = [true, true, true, true, true, true];
+    this.vehicleType = (typeof SETTINGS !== 'undefined' && SETTINGS.vehicle) ? SETTINGS.vehicle : 'a10';
     this.reset(0, 0, 0, 250);
   }
 
   reset(x, z, yaw, altitude) {
+    this.vehicleType = (typeof SETTINGS !== 'undefined' && SETTINGS.vehicle) ? SETTINGS.vehicle : 'a10';
     this.x = x;
     this.y = altitude;
     this.z = z;
@@ -20,8 +22,9 @@ class Plane {
     this.bank = 0; // bank used by the flight model (turns, lift)
     this.axis = 0; // extra roll about the nose (A/D), does not turn
     this.roll = 0; // total roll shown by the model, camera and instruments
-    this.speed = C.START_SPEED;
-    this.throttle = C.START_THROTTLE;
+    const apache = this.vehicleType === 'apache';
+    this.speed = apache ? 0 : C.START_SPEED;
+    this.throttle = apache ? 0.55 : C.START_THROTTLE;
     this.vy = 0;
     this.onGround = false;
     this.stalled = false;
@@ -32,10 +35,14 @@ class Plane {
     this.spinDir = 1;
     this.spinBase = 0;
     this.spinDodge = false;
+    this._hvx = 0;
+    this._hvz = 0;
+    this.yawRate = 0;
   }
 
   /** Q/E: a full 360° barrel roll about the nose, with a sideways drift. */
   barrelRoll(dir, dodge = false) {
+    if (this.vehicleType === 'apache') return false; // helicopter: no barrel roll
     if (this.onGround || this.spinTime > 0) return false;
     this.spinTotal = dodge ? C.BARREL_DODGE_TIME : TAU / C.BARREL_ROLL_RATE;
     this.spinTime = this.spinTotal;
@@ -56,8 +63,92 @@ class Plane {
   }
 
   velocity() {
+    if (this.vehicleType === 'apache') return [this._hvx || 0, this.vy, this._hvz || 0];
     const horizontal = this.speed * Math.cos(this.pitch);
     return [Math.sin(this.yaw) * horizontal, this.vy, Math.cos(this.yaw) * horizontal];
+  }
+
+  helicopterUpdate(dt, rollIn, pitchIn, throttleIn, groundH, groundOk, axialIn = 0) {
+    const H = C.APACHE;
+    // Collective (W/S): throttle reused as collective power 0..1
+    this.throttle = clamp(this.throttle + throttleIn * 0.5 * dt, 0, 1);
+    if (this.fuel <= 0) this.throttle = 0;
+
+    // Yaw pedals on A/D/Q/E - progressive smoothing
+    const yawTarget = Math.abs(axialIn) > 0.01 ? axialIn * H.YAW_RATE : 0;
+    const yawSmooth = yawTarget !== 0 ? 4.5 : 3.0;
+    this.yawRate = (this.yawRate || 0) + (yawTarget - (this.yawRate || 0)) * Math.min(1, yawSmooth * dt);
+    if (Math.abs(this.yawRate) > 0.001) this.yaw = mod(this.yaw + this.yawRate * dt, TAU);
+    else { this.yawRate = 0; if (SETTINGS.autoLevel) this.yaw = mod(this.yaw, TAU); }
+
+    // Cyclic: pitch and roll
+    const maxBank = rad(H.MAX_BANK);
+    if (Math.abs(pitchIn) > 0.01) this.pitch = clamp(this.pitch + pitchIn * H.CYCLIC_PITCH * dt, -rad(35), rad(35));
+    else if (SETTINGS.autoLevel) this.pitch -= this.pitch * 1.8 * dt;
+    if (Math.abs(rollIn) > 0.01) this.bank = clamp(this.bank + rollIn * H.CYCLIC_ROLL * dt, -maxBank, maxBank);
+    else if (SETTINGS.autoLevel) this.bank -= this.bank * 2.0 * dt;
+    this.axis = 0;
+    this.roll = this.bank;
+
+    // Simple arcade physics
+    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    const cb = Math.cos(this.bank), sb = Math.sin(this.bank);
+    const power = this.fuel > 0 ? this.throttle : 0;
+
+    // Collective controls vertical rate (separated from forward speed)
+    const hoverThrottle = 0.52;
+    const targetVy = power <= 0 ? -H.DESCENT_RATE - 6
+      : (this.throttle - hoverThrottle) * (this.throttle >= hoverThrottle
+        ? (H.CLIMB_RATE / (1 - hoverThrottle))
+        : (H.DESCENT_RATE / hoverThrottle));
+    const vyRate = this.onGround ? 4.0 : 2.8;
+    this.vy += (clamp(targetVy, -H.DESCENT_RATE - 6, H.CLIMB_RATE) - this.vy) * vyRate * dt;
+
+    // Horizontal acceleration from tilt (nose down = forward)
+    const noseDown = Math.max(0, -Math.sin(this.pitch));
+    const rotorBoost = this.throttle >= 0.5 ? (1 + noseDown * 1.5) : 0.65;
+    const accel = H.ACCEL * rotorBoost;
+    const ax = (-Math.sin(this.yaw) * sp * cp + Math.cos(this.yaw) * sb) * accel;
+    const az = (-Math.cos(this.yaw) * sp * cp - Math.sin(this.yaw) * sb) * accel;
+    // Velocity as horizontal vector; reuse speed as horizontal magnitude
+    if (!this._hvx) this._hvx = 0;
+    if (!this._hvz) this._hvz = 0;
+    this._hvx += ax * dt;
+    this._hvz += az * dt;
+    // Drag/hover damping
+    const damp = SETTINGS.autoLevel && Math.abs(pitchIn) < 0.01 && Math.abs(rollIn) < 0.01 ? H.HOVER_DAMP : H.DRAG;
+    this._hvx -= this._hvx * damp * dt;
+    this._hvz -= this._hvz * damp * dt;
+    const hspd = Math.hypot(this._hvx, this._hvz);
+    const maxH = this.throttle >= 0.5 ? H.MAX_SPEED : H.MAX_SPEED * 0.55;
+    if (hspd > maxH) { this._hvx *= maxH / hspd; this._hvz *= maxH / hspd; }
+    this.speed = Math.hypot(this._hvx, this._hvz, 0);
+
+    this.x += this._hvx * dt;
+    this.y += this.vy * dt;
+    this.z += this._hvz * dt;
+
+    // Fuel
+    if (this.fuel > 0) this.fuel = Math.max(0, this.fuel - ((0.4 + 0.6 * this.throttle) / (C.FUEL_MINUTES * 60)) * dt);
+
+    // Ground
+    const minY = groundH + C.GROUND_CLEARANCE;
+    this.onGround = false;
+    if (this.y <= minY) {
+      const hard = Math.abs(this.vy) > 8 || Math.abs(this.bank) > rad(25) || Math.abs(this.pitch) > rad(20);
+      this.y = minY;
+      this.vy = 0;
+      this._hvx *= 0.5;
+      this._hvz *= 0.5;
+      if (hard || !groundOk) return 'crash';
+      if (Math.abs(this._hvx) < 1 && Math.abs(this._hvz) < 1 && this.throttle < 0.35) {
+        this.onGround = true;
+        this._hvx = 0; this._hvz = 0; this.speed = 0;
+        this.pitch *= 0.5; this.bank *= 0.5;
+        return 'landed';
+      }
+    }
+    return null;
   }
 
   /** Advance the flight model. Returns "crash", "landed" or null. */
@@ -67,6 +158,7 @@ class Plane {
     rollIn *= ks;
     pitchIn *= ks;
     axialIn *= ks;
+    if (this.vehicleType === 'apache') return this.helicopterUpdate(dt, rollIn, pitchIn, throttleIn, groundH, groundOk, axialIn);
     this.throttle = clamp(this.throttle + throttleIn * C.THROTTLE_RATE * dt, 0, 1);
 
     // Arrows bank and turn. A/D roll the plane about its nose without turning. Q/E is a barrel roll.
@@ -104,15 +196,28 @@ class Plane {
     this.roll = this.bank + this.axis;
 
     // Pitch: no stop at the vertical, so a held key flies a complete loop; near level it settles.
-    if (pitchIn) this.pitch += pitchIn * C.PITCH_RATE * dt;
-    else if (SETTINGS.autoLevel) {
-      const level = Math.round(this.pitch / (2 * Math.PI)) * (2 * Math.PI);
-      const d = this.pitch - level;
-      this.pitch -= d * 0.9 * dt;
+    const pDelta = pitchIn ? pitchIn * C.PITCH_RATE * dt : 0;
+    if (pDelta) this.pitch += pDelta;
+    this.pitch = mod(this.pitch + Math.PI, TAU) - Math.PI;
+    // Past the vertical (half a loop) the same physical attitude is written as heading+180°,
+    // pitch mirrored and roll+180°. This keeps pitch in [-90°,90°], so controls, camera and
+    // instruments never flip after a loop.
+    if (!this.onGround && !spinning && Math.cos(this.pitch) < 0) {
+      this.yaw = mod(this.yaw + Math.PI, TAU);
+      this.pitch = Math.PI - this.pitch;
+      this.pitch = mod(this.pitch + Math.PI, TAU) - Math.PI;
+      this.pitch = clamp(this.pitch, -Math.PI / 2 + 0.001, Math.PI / 2 - 0.001);
+      this.axis = mod(this.axis + Math.PI, TAU) - Math.PI;
+      this.roll = this.bank + this.axis;
+      // Continue a loop through the inverted top: the pre-canonicalization delta pushed past
+      // vertical in the wrong canonical direction, so reverse it.
+      if (pDelta) this.pitch -= 2 * pDelta;
+    }
+    if (!pitchIn && SETTINGS.autoLevel) {
+      this.pitch -= this.pitch * 0.9 * dt;
     }
     this.stalled = this.speed < C.STALL_SPEED && !this.onGround;
     if (this.stalled) this.pitch -= 0.7 * dt; // nose drops when the wings stop lifting
-    this.pitch = mod(this.pitch + Math.PI, TAU) - Math.PI;
     if (this.onGround) {
       // The nose can't go below the runway, and only lifts once fast enough to take off
       this.pitch = this.speed >= C.TAKEOFF_SPEED ? clamp(this.pitch, 0, rad(45)) : 0;

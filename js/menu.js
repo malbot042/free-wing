@@ -22,6 +22,7 @@ class OptionsMenu {
     return [
       ["difficulty", "Dificultad", s.difficulty],
       ["volume", "Volumen", `${s.volume}%`],
+      ["engine", "Volumen del motor", `${s.engine}%`],
       ["invertPitch", "Morro arriba con", s.climbKey],
       ["view", "Distancia de visión", s.view],
       ["timeOfDay", "Momento del día", s.timeOfDay],
@@ -35,6 +36,7 @@ class OptionsMenu {
   change(name, step) {
     const s = this.settings;
     if (name === "volume") s.volume = clamp(s.volume + 10 * step, 0, 100);
+    else if (name === "engine") s.engine = clamp(s.engine + 10 * step, 0, 100);
     else if (name === "difficulty") s.difficulty = cycle(Object.keys(DIFFICULTIES), s.difficulty, step);
     else if (name === "view") s.view = cycle(Object.keys(VIEW_DISTANCES), s.view, step);
     else if (name === "timeOfDay") s.timeOfDay = cycle(TIMES_OF_DAY, s.timeOfDay, step);

@@ -152,8 +152,22 @@ class Hud {
     const ctx = this.ctx;
     const p = game.plane, cam = game.camera;
     const [fx, fy, fz] = p.forward();
+    const [pvx, pvy, pvz] = p.velocity();
     const t = 700 / C.GUN_SPEED;
-    const aim = cam.project(p.x + fx * 700, p.y + fy * 700 - 0.5 * GRAVITY * t * t, p.z + fz * 700);
+    const aim = cam.project(
+      p.x + fx * 700 + pvx * t,
+      p.y + fy * 700 + pvy * t - 0.5 * GRAVITY * t * t,
+      p.z + fz * 700 + pvz * t
+    );
+    // Nose boresight reference - helps align the helicopter nose
+    const nose = cam.project(p.x + fx * 900, p.y + fy * 900, p.z + fz * 900);
+    if (nose) {
+      const [nx, ny] = nose[0];
+      drawLine(ctx, HUD_GREEN, [nx - 7, ny], [nx - 3, ny], 1.5);
+      drawLine(ctx, HUD_GREEN, [nx + 3, ny], [nx + 7, ny], 1.5);
+      drawLine(ctx, HUD_GREEN, [nx, ny - 7], [nx, ny - 3], 1.5);
+      drawLine(ctx, HUD_GREEN, [nx, ny + 3], [nx, ny + 7], 1.5);
+    }
     if (aim) {
       const [x, y] = aim[0];
       ringCircle(ctx, HUD_GREEN, [x, y], 15, 2);
@@ -166,7 +180,7 @@ class Hud {
     if (kind === "bomb") this.ccip(game, aim);
     else if (kind === "rocket") this.rocketSight(game);
     const locked = game.locked;
-    if (kind === "maverick" && locked && locked.alive) {
+    if (locked && locked.alive) {
       const target = cam.project(...locked.center);
       if (target) {
         const [x, y] = target[0];
@@ -205,45 +219,117 @@ class Hud {
   }
 
   /** Score, weapons and navigation between the minimap and radar, then warnings below it. */
+  /** Helmet visor HUD: speed, altitude and horizon line. */
+  helmetHud(game) {
+    const ctx = this.ctx;
+    const p = game.plane, cam = game.camera;
+    const W = C.WIDTH, H = C.HEIGHT;
+    const cx = W / 2, cy = H * 0.45;
+    const palettes = {
+      green: { main: "rgb(120,240,140)", dim: "rgba(120,240,140,0.45)", box: "rgba(120,240,140,0.35)" },
+      red: { main: "rgb(255,90,90)", dim: "rgba(255,90,90,0.45)", box: "rgba(255,90,90,0.35)" },
+      yellow: { main: "rgb(255,230,90)", dim: "rgba(255,230,90,0.45)", box: "rgba(255,230,90,0.35)" },
+      white: { main: "rgb(245,248,255)", dim: "rgba(245,248,255,0.45)", box: "rgba(245,248,255,0.35)" },
+    };
+    const pal = palettes[game.settings.helmetHud] || palettes.green;
+    const green = pal.main;
+    const dim = pal.dim;
+    ctx.save();
+    ctx.strokeStyle = green;
+    ctx.fillStyle = green;
+    ctx.lineWidth = 1.5;
+    ctx.font = FONT_SMALL;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    // Horizon / pitch ladder
+    const roll = p.roll - cam.roll;
+    const pitchDeg = deg(p.pitch);
+    const fovY = 2 * Math.atan((H / 2) / cam.focal);
+    const pxPerDeg = (H / 2) / deg(fovY / 2);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-roll);
+    // Horizon line
+    const hy = pitchDeg * pxPerDeg;
+    ctx.strokeStyle = green;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-120, hy); ctx.lineTo(-30, hy);
+    ctx.moveTo(30, hy); ctx.lineTo(120, hy);
+    ctx.stroke();
+    // Pitch ladder
+    ctx.lineWidth = 1;
+    ctx.font = pgFont(14);
+    for (let a = -30; a <= 30; a += 10) {
+      if (a === 0) continue;
+      const y = (pitchDeg - a) * pxPerDeg;
+      if (Math.abs(y) > H * 0.28) continue;
+      const w = a % 20 === 0 ? 44 : 28;
+      const gap = 10;
+      ctx.strokeStyle = a > 0 ? green : dim;
+      ctx.fillStyle = a > 0 ? green : dim;
+      ctx.beginPath();
+      if (a > 0) {
+        ctx.moveTo(-w - gap, y); ctx.lineTo(-gap, y); ctx.lineTo(-gap, y + 4);
+        ctx.moveTo(w + gap, y); ctx.lineTo(gap, y); ctx.lineTo(gap, y + 4);
+      } else {
+        ctx.moveTo(-w - gap, y + 4); ctx.lineTo(-w - gap, y); ctx.lineTo(-gap, y); ctx.lineTo(-gap, y + 4);
+        ctx.moveTo(w + gap, y + 4); ctx.lineTo(w + gap, y); ctx.lineTo(gap, y); ctx.lineTo(gap, y + 4);
+      }
+      ctx.stroke();
+      ctx.fillText(String(Math.abs(a)), -w - gap - 14, y);
+      ctx.fillText(String(Math.abs(a)), w + gap + 14, y);
+    }
+    ctx.restore();
+
+    // Fixed aircraft reference
+    ctx.strokeStyle = green;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 35, cy); ctx.lineTo(cx - 12, cy); ctx.lineTo(cx - 8, cy + 5);
+    ctx.moveTo(cx + 35, cy); ctx.lineTo(cx + 12, cy); ctx.lineTo(cx + 8, cy + 5);
+    ctx.stroke();
+    fillCircle(ctx, green, [cx, cy], 2);
+
+    // Speed (left)
+    const spd = Math.round(p.speed * 3.6);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.font = FONT_SMALL;
+    this.panel(cx - 170, cy - 20, 62, 40, 90);
+    strokeRectIn(ctx, pal.box, cx - 170, cy - 20, 62, 40, 1);
+    ctx.fillStyle = green;
+    ctx.fillText(String(spd), cx - 118, cy - 2);
+    ctx.font = pgFont(13);
+    ctx.fillStyle = dim;
+    ctx.fillText("KM/H", cx - 118, cy + 12);
+
+    // Altitude (right)
+    const alt = Math.round(Math.max(0, p.y - C.GROUND_CLEARANCE));
+    ctx.textAlign = "left";
+    ctx.font = FONT_SMALL;
+    this.panel(cx + 108, cy - 20, 72, 40, 90);
+    strokeRectIn(ctx, pal.box, cx + 108, cy - 20, 72, 40, 1);
+    ctx.fillStyle = green;
+    ctx.fillText(String(alt), cx + 118, cy - 2);
+    ctx.font = pgFont(13);
+    ctx.fillStyle = dim;
+    ctx.fillText("M", cx + 118, cy + 12);
+
+    // Heading small
+    ctx.textAlign = "center";
+    ctx.fillStyle = dim;
+    ctx.font = pgFont(13);
+    ctx.fillText(`${String(Math.round(p.headingDeg) % 360).padStart(3, "0")}°`, cx, cy - 38);
+
+    ctx.restore();
+  }
+
   status(game) {
-    const p = game.plane, world = game.world, settings = game.settings;
-    const side = game.instruments.visible ? cornerSize() : 0;
-    const room = C.WIDTH - 2 * (side + 16);
+    const p = game.plane, settings = game.settings;
     const cx = C.WIDTH / 2;
     let y = 10;
-    const total = world.targets.length;
-    const done = total - world.targetsLeft;
-    if (room >= 330) {
-      this.panel(cx - 165, y, 330, 96);
-      const rw = world.runway;
-      const dist = rw.distance(p.x, p.z);
-      const bearing = mod(deg(Math.atan2(rw.x - p.x, rw.z - p.z)), 360);
-      let line3, color3;
-      if (game.locked) {
-        line3 = `Blanco: ${game.locked.name}`;
-        color3 = C.YELLOW;
-      } else if (dist > 0) {
-        line3 = `Pista: ${(dist / 1000).toFixed(1)} km, rumbo ${String(Math.round(bearing) % 360).padStart(3, "0")}°`;
-        color3 = MUTED;
-      } else {
-        line3 = "Sobre la pista";
-        color3 = MUTED;
-      }
-      const w = 316;
-      this.text(FONT_SMALL, `Misión ${world.mission}   Objetivos ${done}/${total}   ${fmtTime(game.missionTime)}`,
-        C.WHITE, [cx, y + 15], false, w);
-      this.text(FONT_SMALL, `Puntos ${game.score}    Aviones ${game.aircraft}`, C.WHITE, [cx, y + 37], false, w);
-      const weapon = SECONDARY[game.secondary][1];
-      this.text(FONT_SMALL, `Cañón ${game.gun.rounds}    ${weapon} ${game.secondaryCount()}`, C.WHITE, [cx, y + 59], false, w);
-      this.text(FONT_SMALL, line3, color3, [cx, y + 81], false, w);
-      y += 120;
-    } else {
-      this.panel(cx - room / 2, y, room, 52);
-      this.text(FONT_SMALL, `M${world.mission} ${done}/${total}  ${game.score}`, C.WHITE, [cx, y + 15], false, room - 8);
-      const short = SECONDARY[game.secondary][1][0];
-      this.text(FONT_SMALL, `C ${game.gun.rounds}  ${short} ${game.secondaryCount()}`, C.WHITE, [cx, y + 37], false, room - 8);
-      y += 76;
-    }
 
     const max = C.WIDTH - 20;
     if (game.state === "flying" && game.defenses.missileWarning) {
@@ -271,7 +357,8 @@ class Hud {
   title(game) {
     const settings = game.settings;
     const cx = C.WIDTH / 2;
-    this.text(FONT_BIG, C.TITLE, C.WHITE, [cx, C.HEIGHT * 0.12]);
+    const title = (typeof VEHICLE_NAMES !== 'undefined' && typeof SETTINGS !== 'undefined' && VEHICLE_NAMES[SETTINGS.vehicle]) ? VEHICLE_NAMES[SETTINGS.vehicle].toUpperCase() : C.TITLE;
+    this.text(FONT_BIG, title, C.WHITE, [cx, C.HEIGHT * 0.12]);
     this.text(FONT, "Elige escenario con 1, 2, 3 o las flechas, y pulsa Espacio", C.YELLOW,
       [cx, C.HEIGHT * 0.12 + 55], true, C.WIDTH - 20);
 

@@ -54,28 +54,46 @@ class Instruments {
   /** Size the gauges to the window; rebuilt only when the window changes. */
   layout() {
     const w = C.WIDTH, h = C.HEIGHT;
-    const r = Math.trunc(Math.max(32, Math.min(68, h * 0.11, (w - 60) / 13.4)));
+    const r = Math.trunc(Math.max(30, Math.min(64, h * 0.1, (w - 40) / 20)));
     const key = `${w}x${h}x${r}`;
     if (this.size === key) return;
     this.size = key;
     this.r = r;
-    this.gap = Math.max(8, r >> 1);
-    this.labelH = Math.max(16, Math.trunc(r * 0.42));
-    const barW = Math.max(10, r >> 2);
-    const barGap = Math.max(14, Math.trunc(r * 0.6)); // room for the labels under the bars
-    const width = 4 * 2 * r + 5 * this.gap + 3 * barW + 2 * barGap + this.gap;
+    this.gap = Math.max(6, Math.trunc(r * 0.45));
+    this.labelH = Math.max(15, Math.trunc(r * 0.4));
+    const barW = Math.max(10, Math.trunc(r * 0.28));
+    const barGap = Math.max(12, Math.trunc(r * 0.55));
+    const mapSize = 2 * r;
+    const baseInfoW = Math.max(120, Math.trunc(r * 2.8));
+    const baseMfdW = Math.max(150, Math.trunc(r * 4.0));
+    // [MAP] [5 dials] [3 bars] [INFO] [TARGET MFD] [ILS MFD]
+    const baseWidth = mapSize + 5 * 2 * r + 9 * this.gap + 3 * barW + 2 * barGap + baseInfoW + baseMfdW;
+    const fullW = Math.max(baseWidth, w - 12);
+    const extra = fullW - baseWidth;
+    const infoW = baseInfoW + Math.floor(extra * 0.28);
+    const mfdW = baseMfdW + (extra - Math.floor(extra * 0.28));
+    const width = fullW;
     const height = 2 * r + this.labelH + 2 * (this.gap >> 1) + 6;
     this.rect = { x: Math.floor((w - width) / 2), y: h - height - 6, w: width, h: height };
     const cy = this.rect.y + (this.gap >> 1) + r + 2;
-    const x = this.rect.x + this.gap + r;
-    this.centers = [0, 1, 2, 3].map((k) => [x + k * (2 * r + this.gap), cy]);
-    const barX = this.centers[3][0] + r + this.gap;
+    let x = this.rect.x + this.gap;
+    this.mapRect = { x, y: cy - r, w: mapSize, h: 2 * r };
+    x += mapSize + this.gap + r;
+    this.centers = [0, 1, 2, 3, 4].map((k) => [x + k * (2 * r + this.gap), cy]);
+    const barX = this.centers[4][0] + r + this.gap;
     const bar = (k) => ({ x: barX + k * (barW + barGap), y: cy - r + 4, w: barW, h: 2 * r - 8 });
     this.throttleRect = bar(0);
     this.fuelRect = bar(1);
     this.healthRect = bar(2);
-    this.fontDial = pgFont(Math.max(13, Math.trunc(r * 0.3)));
-    this.fontLabel = pgFont(Math.max(15, Math.trunc(r * 0.34)));
+    const infoX = this.healthRect.x + this.healthRect.w + this.gap;
+    this.infoRect = { x: infoX, y: cy - r + 2, w: infoW, h: 2 * r - 4 };
+    const mfdX = infoX + infoW + this.gap;
+    const halfW = Math.floor((mfdW - 4) / 2);
+    this.mfdRect = { x: mfdX, y: cy - r + 2, w: halfW, h: 2 * r - 4 };
+    this.ilsRect = { x: mfdX + halfW + 4, y: cy - r + 2, w: mfdW - halfW - 4, h: 2 * r - 4 };
+    this.fontDial = pgFont(Math.max(11, Math.trunc(r * 0.27)));
+    this.fontLabel = pgFont(Math.max(13, Math.trunc(r * 0.3)));
+    this.fontMfd = pgFont(Math.max(10, Math.trunc(r * 0.22)));
     this.speedFace = this.makeSpeedFace();
     this.altFace = this.makeAltimeterFace();
     this.rose = this.makeCompassRose();
@@ -160,7 +178,7 @@ class Instruments {
 
   // --- Per frame ---
 
-  draw(ctx, plane, groundH) {
+  draw(ctx, plane, groundH, target = null, game = null) {
     if (!this.visible) return;
     this.layout();
     const r = this.r;
@@ -172,7 +190,7 @@ class Instruments {
     const altitude = Math.max(0, plane.y - C.GROUND_CLEARANCE);
     const aboveGround = Math.max(0, plane.y - groundH - C.GROUND_CLEARANCE);
     const heading = plane.headingDeg;
-    const [speedC, attC, altC, hdgC] = this.centers;
+    const [speedC, attC, altC, hdgC, radarC] = this.centers;
 
     this.drawNeedleGauge(ctx, this.speedFace, speedC, [[speedAngle(kmh), 0.8, 3]]);
     this.drawAttitude(ctx, attC, deg(plane.pitch), deg(plane.roll));
@@ -184,6 +202,7 @@ class Instruments {
     const vy = Math.round(plane.vy);
     centeredText(ctx, this.fontDial, `${vy >= 0 ? "+" : ""}${vy} m/s`, vario, [altC[0], altC[1] + r * 0.42]);
     this.drawHeading(ctx, hdgC, heading);
+    this.drawRadarScope(ctx, radarC, plane, target, game);
     this.drawBar(ctx, this.throttleRect, plane.throttle, plane.throttle > 0.9 ? I_AMBER : I_GREEN);
     this.drawBar(ctx, this.fuelRect, plane.fuel, plane.fuel < C.FUEL_LOW ? I_RED : "rgb(90,170,230)");
     const damaged = plane.health < C.PLANE_DAMAGED;
@@ -196,14 +215,278 @@ class Instruments {
       `${pitch >= 0 ? "+" : ""}${pitch}°  ${Math.round(Math.abs(deg(plane.roll)))}°`,
       `${Math.round(altitude)} m  suelo ${Math.round(aboveGround)}`,
       `${String(Math.round(heading) % 360).padStart(3, "0")}° ${cardinal}`,
+      `RADAR ${(C.RADAR_RANGE / 1000).toFixed(0)} km`,
     ];
     const y = this.rect.y + this.rect.h - (this.labelH >> 1) - 4;
-    this.centers.forEach(([x], k) => centeredText(ctx, this.fontLabel, labels[k], I_TICK, [x, y]));
+    this.centers.forEach(([x], k) => centeredText(ctx, this.fontLabel, labels[k] || "", I_TICK, [x, y]));
     const warn = plane.speed < C.STALL_SPEED * 1.1 && !plane.onGround;
     const mid = (b) => b.x + b.w / 2;
     centeredText(ctx, this.fontDial, "MOT", warn ? I_RED : I_LABEL, [mid(this.throttleRect), y]);
-    centeredText(ctx, this.fontDial, "COMB", plane.fuel < C.FUEL_LOW ? I_RED : I_LABEL, [mid(this.fuelRect), y]);
+    const combWarn = plane.fuel < C.FUEL_LOW && !plane.onGround;
+    const combColor = combWarn ? (Math.trunc((game && game.time || 0) * 2) % 2 === 0 ? I_RED : I_AMBER) : I_LABEL;
+    centeredText(ctx, this.fontDial, combWarn ? "COMB BAJO" : "COMB", combColor, [mid(this.fuelRect), y]);
     centeredText(ctx, this.fontDial, "INTEG", damaged ? I_RED : I_LABEL, [mid(this.healthRect), y]);
+    if (this.mapRect && game && game.minimap) {
+      const mr = this.mapRect;
+      // inset map slightly for bezel
+      game.minimap.draw(ctx, game.world, plane, game.nearby || [], game.locked, { x: mr.x + 2, y: mr.y + 2, w: mr.w - 4, h: mr.h - 4 });
+      centeredText(ctx, this.fontDial, "MAPA Z", I_LABEL, [mr.x + mr.w / 2, y]);
+    }
+    this.drawInfo(ctx, plane, game);
+    this.drawMfd(ctx, plane, target, game);
+    this.drawIlsScreen(ctx, plane, game);
+  }
+
+  approachState(plane, game) {
+    const rw = game && game.world ? game.world.runway : null;
+    if (!rw || plane.onGround) return null;
+    const northBound = Math.cos(plane.yaw) > 0;
+    const headingError = deg(Math.atan2(Math.sin(plane.yaw), northBound ? Math.cos(plane.yaw) : -Math.cos(plane.yaw)));
+    const thresholdZ = northBound ? rw.z - rw.length / 2 : rw.z + rw.length / 2;
+    const along = northBound ? thresholdZ - plane.z : plane.z - thresholdZ;
+    const height = plane.y - rw.y;
+    if (!(along > -200 && along < 8000 && Math.abs(headingError) < 30 && height < 600 && plane.speed < C.APPROACH_SPEED)) return null;
+    const ahead = Math.max(along + 300, 50);
+    const glideErr = deg(Math.atan2(height, ahead)) - C.GLIDE_SLOPE;
+    const off = northBound ? plane.x - rw.x : rw.x - plane.x;
+    return [glideErr, deg(Math.atan2(off, ahead)), along];
+  }
+
+  drawRadarScope(ctx, center, plane, locked, game) {
+    const r = this.r - 2;
+    const [cx, cy] = center;
+    fillCircle(ctx, "rgba(8,28,16,0.92)", center, r);
+    for (const k of [1, 2]) ringCircle(ctx, "rgb(50,120,70)", center, Math.trunc((r * k) / 3), 1);
+    drawLine(ctx, "rgb(50,120,70)", [cx, cy - r + 2], [cx, cy + r - 2], 1);
+    drawLine(ctx, "rgb(50,120,70)", [cx - r + 2, cy], [cx + r - 2, cy], 1);
+    const time = game ? game.time : 0;
+    const sweep = time * 2.2;
+    drawLine(ctx, "rgb(120,255,150)", [cx, cy], [cx + Math.sin(sweep) * (r - 2), cy - Math.cos(sweep) * (r - 2)], 2);
+    ringCircle(ctx, I_BEZEL, center, r, 3);
+
+    const sinY = Math.sin(plane.yaw), cosY = Math.cos(plane.yaw);
+    const scopePoint = (x, z) => {
+      const dx = x - plane.x, dz = z - plane.z;
+      const right = dx * cosY - dz * sinY;
+      const ahead = dx * sinY + dz * cosY;
+      if (Math.hypot(right, ahead) > C.RADAR_RANGE) return null;
+      return [cx + (right / C.RADAR_RANGE) * (r - 4), cy - (ahead / C.RADAR_RANGE) * (r - 4)];
+    };
+
+    if (game && game.world && game.world.runway) {
+      const rw = game.world.runway;
+      const ends = [-1, 1].map((s) => scopePoint(rw.x, rw.z + (s * rw.length) / 2));
+      if (ends[0] && ends[1]) drawLine(ctx, "rgb(225,228,235)", ends[0], ends[1], 2);
+    }
+    const targets = game ? (game.nearby || []) : [];
+    for (const t of targets) {
+      const p = scopePoint(t.x, t.z);
+      if (!p) continue;
+      if (t.alive && typeof isDefense === "function" && isDefense(t.kind)) {
+        fillPoly(ctx, "rgb(255,150,40)", [[p[0], p[1] - 4], [p[0] - 4, p[1] + 3], [p[0] + 4, p[1] + 3]]);
+      } else {
+        fillCircle(ctx, t.alive ? "rgb(255,80,60)" : "rgb(120,120,120)", p, 2.5);
+      }
+      if (t === locked) strokeRectIn(ctx, "rgb(255,225,90)", p[0] - 5, p[1] - 5, 10, 10, 1.5);
+    }
+    const missiles = game && game.defenses ? (game.defenses.missiles || []) : [];
+    for (const m of missiles) {
+      const p = scopePoint(m.pos[0], m.pos[2]);
+      if (p && Math.trunc(time * 8) % 2 === 0) fillCircle(ctx, "#fff", p, 2.5);
+    }
+    fillPoly(ctx, "rgb(120,255,150)", [[cx, cy - 5], [cx - 3, cy + 3], [cx + 3, cy + 3]]);
+  }
+
+  drawInfo(ctx, plane, game) {
+    const m = this.infoRect;
+    if (!m || !game || !game.world) return;
+    roundRectPath(ctx, m.x, m.y, m.w, m.h, 6);
+    ctx.fillStyle = "rgb(8,14,10)";
+    ctx.fill();
+    roundRectPath(ctx, m.x + 1, m.y + 1, m.w - 2, m.h - 2, 5);
+    ctx.strokeStyle = "rgb(55,70,60)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const green = "rgb(110,255,130)", dim = "rgb(55,110,65)", amber = "rgb(255,190,70)", white = I_TICK;
+    const cx = m.x + m.w / 2;
+    const warnGround = game.groundWarning && game.groundWarning();
+    const fuelLow = plane.fuel > 0 && plane.fuel < C.FUEL_LOW && !plane.onGround;
+    const fuelOut = plane.fuel <= 0 && !plane.onGround;
+    centeredText(ctx, this.fontMfd, warnGround ? "⚠ SUELO" : "MISIÓN", warnGround ? I_RED : green, [cx, m.y + 10]);
+    drawLine(ctx, dim, [m.x + 6, m.y + 17], [m.x + m.w - 6, m.y + 17], 1);
+    const world = game.world;
+    const total = world.targets.length;
+    const done = total - world.targetsLeft;
+    const time = typeof fmtTime === "function" ? fmtTime(game.missionTime) : "";
+    const sel = SECONDARY[game.secondary];
+    const selKind = sel[0];
+    const selName = selKind === "gun" ? "CAÑ" : sel[1][0];
+    const ammoLine = selKind === "gun"
+      ? `ARMA ${selName} ${game.gun.rounds}`
+      : `ARMA ${selName} ${game.secondaryCount()}  CAÑ ${game.gun.rounds}`;
+    const lines = [
+      [white, `M${world.mission} ${done}/${total}  ${time}`],
+      [white, `PTS ${game.score}  AV ${game.aircraft}`],
+      [white, ammoLine],
+    ];
+    if (warnGround) lines.push([I_RED, Math.trunc(game.time * 8) % 2 === 0 ? "PULL UP - SUELO" : "TIRA ARRIBA"]);
+    else if (fuelOut) lines.push([I_RED, Math.trunc(game.time * 4) % 2 === 0 ? "SIN COMBUSTIBLE" : "PLANEA A PISTA"]);
+    else if (fuelLow) lines.push([amber, Math.trunc(game.time * 2) % 2 === 0 ? "COMBUSTIBLE BAJO" : "VUELVE A PISTA"]);
+    else if (game.locked) lines.push([amber, `BLANCO: ${game.locked.name}`]);
+    else {
+      const rw = world.runway;
+      const dist = rw.distance(plane.x, plane.z);
+      lines.push([dim, dist > 0 ? `PISTA ${(dist / 1000).toFixed(1)}KM` : "SOBRE PISTA"]);
+    }
+    const lh = Math.max(11, Math.trunc((m.h - 26) / 4));
+    lines.slice(0, 4).forEach((l, i) => centeredText(ctx, this.fontMfd, l[1], l[0], [cx, m.y + 28 + i * lh]));
+  }
+
+  drawMfd(ctx, plane, target, game = null) {
+    const m = this.mfdRect;
+    if (!m) return;
+    roundRectPath(ctx, m.x, m.y, m.w, m.h, 6);
+    ctx.fillStyle = "rgb(8,14,10)";
+    ctx.fill();
+    roundRectPath(ctx, m.x + 1, m.y + 1, m.w - 2, m.h - 2, 5);
+    ctx.strokeStyle = "rgb(55,70,60)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const green = "rgb(110,255,130)";
+    const dim = "rgb(55,110,65)";
+    const amber = "rgb(255,190,70)";
+    const red = "rgb(255,80,70)";
+    const cx = m.x + m.w / 2;
+    centeredText(ctx, this.fontMfd, "OBJETIVO", green, [cx, m.y + 10]);
+    drawLine(ctx, dim, [m.x + 6, m.y + 17], [m.x + m.w - 6, m.y + 17], 1);
+
+    if (!target) {
+      centeredText(ctx, this.fontMfd, "SIN BLANCO", dim, [cx, m.y + m.h / 2 - 2]);
+      centeredText(ctx, this.fontMfd, "TAB: FIJAR", dim, [cx, m.y + m.h / 2 + 12]);
+      return;
+    }
+
+    const dist = dist3([plane.x, plane.y, plane.z], target.center);
+    const bearing = mod(deg(Math.atan2(target.center[0] - plane.x, target.center[2] - plane.z)) - plane.headingDeg + 540, 360) - 180;
+    const alive = target.alive;
+    const status = alive ? "ACTIVO" : "DESTRUIDO";
+    const statusCol = alive ? (isDefense(target.kind) ? amber : green) : red;
+
+    this.drawTargetIcon(ctx, target, cx, m.y + 36, Math.min(16, m.h * 0.16), statusCol);
+    const name = (target.name || target.kind || "OBJETIVO").toUpperCase();
+    centeredText(ctx, this.fontMfd, name.length > 14 ? name.slice(0, 14) : name, green, [cx, m.y + 58]);
+    centeredText(ctx, this.fontMfd, `${(dist / 1000).toFixed(2)} KM`, green, [cx, m.y + 71]);
+    const brg = `${bearing >= 0 ? "D" : "I"} ${Math.abs(Math.round(bearing))}°`;
+    centeredText(ctx, this.fontMfd, `RUMBO ${brg}`, dim, [cx, m.y + 84]);
+    if (alive) {
+      const maxHp = (TARGET_SPECS[target.kind] || [target.hp])[0];
+      const frac = clamp(target.hp / Math.max(1, maxHp), 0, 1);
+      const bx = m.x + 8, bw = m.w - 16, by = m.y + 90, bh = 4;
+      ctx.fillStyle = "rgb(25,45,30)";
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = frac > 0.5 ? green : frac > 0.25 ? amber : red;
+      ctx.fillRect(bx, by, bw * frac, bh);
+    }
+    centeredText(ctx, this.fontMfd, status, statusCol, [cx, m.y + m.h - 12]);
+  }
+
+  drawIlsScreen(ctx, plane, game = null) {
+    const m = this.ilsRect;
+    if (!m) return;
+    roundRectPath(ctx, m.x, m.y, m.w, m.h, 6);
+    ctx.fillStyle = "rgb(8,14,10)";
+    ctx.fill();
+    roundRectPath(ctx, m.x + 1, m.y + 1, m.w - 2, m.h - 2, 5);
+    ctx.strokeStyle = "rgb(55,70,60)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const green = "rgb(110,255,130)";
+    const dim = "rgb(55,110,65)";
+    const amber = "rgb(255,190,70)";
+    const cx = m.x + m.w / 2;
+    centeredText(ctx, this.fontMfd, "APROX / ILS", green, [cx, m.y + 10]);
+    drawLine(ctx, dim, [m.x + 6, m.y + 17], [m.x + m.w - 6, m.y + 17], 1);
+
+    const appr = game ? this.approachState(plane, game) : null;
+    if (appr) {
+      const [glideErr, lateral, dist] = appr;
+      const cy = m.y + m.h / 2 + 4;
+      const size = Math.min(m.w - 24, m.h - 54);
+      const x0 = cx - size / 2, y0 = cy - size / 2;
+      strokeRectIn(ctx, dim, x0, y0, size, size, 1);
+      drawLine(ctx, dim, [cx, y0], [cx, y0 + size], 1);
+      drawLine(ctx, dim, [x0, cy], [x0 + size, cy], 1);
+      const gx = cx - (clamp(lateral / 3.0, -1, 1) * size) / 2;
+      const gy = cy + (clamp(glideErr / 1.5, -1, 1) * size) / 2;
+      drawLine(ctx, amber, [gx, y0 + 3], [gx, y0 + size - 3], 2);
+      drawLine(ctx, amber, [x0 + 3, gy], [x0 + size - 3, gy], 2);
+      centeredText(ctx, this.fontMfd, `${(dist / 1000).toFixed(1)} KM`, dim, [cx, m.y + m.h - 12]);
+      return;
+    }
+
+    // Standby: show runway bearing/distance
+    const rw = game && game.world ? game.world.runway : null;
+    if (rw) {
+      const dist = rw.distance(plane.x, plane.z);
+      const bearing = mod(deg(Math.atan2(rw.x - plane.x, rw.z - plane.z)) - plane.headingDeg + 540, 360) - 180;
+      centeredText(ctx, this.fontMfd, "PISTA", dim, [cx, m.y + 38]);
+      centeredText(ctx, this.fontMfd, `${(dist / 1000).toFixed(1)} KM`, green, [cx, m.y + 56]);
+      const brg = `${bearing >= 0 ? "D" : "I"} ${Math.abs(Math.round(bearing))}°`;
+      centeredText(ctx, this.fontMfd, `RUMBO ${brg}`, dim, [cx, m.y + 72]);
+      centeredText(ctx, this.fontMfd, "ALINEA Y REDUCE", dim, [cx, m.y + m.h - 24]);
+      centeredText(ctx, this.fontMfd, "<340 KM/H", dim, [cx, m.y + m.h - 12]);
+    } else {
+      centeredText(ctx, this.fontMfd, "ILS EN ESPERA", dim, [cx, m.y + m.h / 2]);
+    }
+  }
+
+  drawTargetIcon(ctx, target, x, y, s, color) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = "round";
+    const k = target.kind;
+    if (k === "aaa") {
+      // Flak gun: base + crossed barrels
+      strokePoly(ctx, color, [[x - s, y + s * 0.6], [x + s, y + s * 0.6], [x + s * 0.6, y], [x - s * 0.6, y]], 1.5, true);
+      drawLine(ctx, color, [x - s * 0.2, y], [x - s * 0.9, y - s * 0.9], 1.5);
+      drawLine(ctx, color, [x + s * 0.2, y], [x + s * 0.9, y - s * 0.9], 1.5);
+    } else if (k === "sam") {
+      // Launcher: box + missile
+      strokePoly(ctx, color, [[x - s * 0.9, y + s * 0.6], [x + s * 0.9, y + s * 0.6], [x + s * 0.9, y - s * 0.1], [x - s * 0.9, y - s * 0.1]], 1.5, true);
+      drawLine(ctx, color, [x, y - s * 0.1], [x, y - s], 2);
+      fillPoly(ctx, color, [[x, y - s * 1.1], [x - s * 0.25, y - s * 0.7], [x + s * 0.25, y - s * 0.7]]);
+    } else if (k === "vehicle") {
+      // Tank: hull + turret + barrel
+      strokePoly(ctx, color, [[x - s, y + s * 0.3], [x + s, y + s * 0.3], [x + s * 0.8, y - s * 0.2], [x - s * 0.8, y - s * 0.2]], 1.5, true);
+      strokePoly(ctx, color, [[x - s * 0.4, y - s * 0.2], [x + s * 0.4, y - s * 0.2], [x + s * 0.3, y - s * 0.55], [x - s * 0.3, y - s * 0.55]], 1.5, true);
+      drawLine(ctx, color, [x + s * 0.2, y - s * 0.4], [x + s * 1.1, y - s * 0.7], 1.5);
+    } else if (k === "radar") {
+      // Dish
+      drawLine(ctx, color, [x, y + s * 0.7], [x, y - s * 0.1], 1.5);
+      ctx.beginPath(); ctx.arc(x, y - s * 0.35, s * 0.55, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      drawLine(ctx, color, [x, y - s * 0.35], [x + s * 0.45, y - s * 0.75], 1.5);
+    } else if (k === "tower" || k === "column" || k === "flare" || k === "derrick") {
+      // Tall structure
+      drawLine(ctx, color, [x, y - s], [x - s * 0.5, y + s * 0.7], 1.5);
+      drawLine(ctx, color, [x, y - s], [x + s * 0.5, y + s * 0.7], 1.5);
+      drawLine(ctx, color, [x - s * 0.35, y + s * 0.2], [x + s * 0.35, y + s * 0.2], 1);
+      drawLine(ctx, color, [x - s * 0.2, y - s * 0.3], [x + s * 0.2, y - s * 0.3], 1);
+    } else if (k === "depot" || k === "storage") {
+      // Tank/cylinder
+      ctx.beginPath(); ctx.ellipse(x, y - s * 0.45, s * 0.8, s * 0.25, 0, 0, TAU); ctx.stroke();
+      drawLine(ctx, color, [x - s * 0.8, y - s * 0.45], [x - s * 0.8, y + s * 0.55], 1.5);
+      drawLine(ctx, color, [x + s * 0.8, y - s * 0.45], [x + s * 0.8, y + s * 0.55], 1.5);
+      ctx.beginPath(); ctx.ellipse(x, y + s * 0.55, s * 0.8, s * 0.25, 0, 0, Math.PI); ctx.stroke();
+    } else {
+      strokePoly(ctx, color, [[x - s * 0.7, y - s * 0.7], [x + s * 0.7, y - s * 0.7], [x + s * 0.7, y + s * 0.7], [x - s * 0.7, y + s * 0.7]], 1.5, true);
+      drawLine(ctx, color, [x - s * 0.7, y - s * 0.7], [x + s * 0.7, y + s * 0.7], 1);
+      drawLine(ctx, color, [x + s * 0.7, y - s * 0.7], [x - s * 0.7, y + s * 0.7], 1);
+    }
+    ctx.restore();
   }
 
   drawNeedleGauge(ctx, face, center, needles) {

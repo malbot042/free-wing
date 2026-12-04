@@ -51,13 +51,9 @@ class Game3D extends Game {
     if (this.state === FLYING) {
       hud.sight(this);
       hud.navigation(this);
-      hud.approach(this);
+      if (this.settings.helmetHud && this.settings.helmetHud !== "off") hud.helmetHud(this);
     }
-    this.instruments.draw(ctx, this.plane, world.height(this.plane.x, this.plane.z));
-    if (this.instruments.visible) {
-      this.minimap.draw(ctx, world, this.plane, this.nearby, this.locked);
-      this.radar.draw(ctx, this.plane, this.nearby, this.locked, this.time, world.runway, this.defenses.missiles);
-    }
+    this.instruments.draw(ctx, this.plane, world.height(this.plane.x, this.plane.z), this.locked, this);
     hud.status(this);
   }
 }
@@ -114,8 +110,10 @@ function run() {
     const dt = Math.min((now - last) / 1000, 0.05); // cap dt so a stall doesn't jump the plane
     last = now;
     try {
+      let axial = key("KeyD") - key("KeyA");
+      if (game.plane && game.plane.vehicleType === 'apache') axial += key("KeyE") - key("KeyQ");
       game.update(dt, key("ArrowRight") - key("ArrowLeft"), key("ArrowUp") - key("ArrowDown"),
-        key("KeyW") - key("KeyS"), keys.has("Space"), key("KeyD") - key("KeyA"));
+        key("KeyW") - key("KeyS"), keys.has("Space"), axial);
       if (game.ui.mode === 'play' && game.state === CRASHED) game.ui.showResult();
       game.draw();
     } catch (err) {

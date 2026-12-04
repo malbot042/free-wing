@@ -23,7 +23,7 @@ class Game {
     this.radar = new Radar();
     this.minimap = new Minimap();
     this.sound = new Sound();
-    for (const name of ["volume", "view", "instruments"]) this.applySetting(name);
+    for (const name of ["volume", "engine", "view", "instruments"]) this.applySetting(name);
     this.shake = 0; // camera shake, in metres
     this.burst = 0; // full-speed effect, 0..1
     this.flash = 0; // white screen flash, 0..1
@@ -114,6 +114,7 @@ class Game {
   applySetting(name) {
     const s = this.settings;
     if (name === "volume") this.sound.setVolume(s.volume / 100);
+    else if (name === "engine") this.sound.setEngineVolume(s.engine / 100);
     else if (name === "view") Scenario.viewScale = VIEW_DISTANCES[s.view];
     else if (name === "instruments") this.instruments.visible = s.instruments;
     else if ((name === "timeOfDay" || name === "weather") && this.world) {
@@ -140,6 +141,15 @@ class Game {
       this.applySetting("instruments");
       return;
     }
+    if (code === "KeyH") {
+      const colors = ["off", "green", "red", "yellow", "white"];
+      const names = { off: "desactivado", green: "verde", red: "rojo", yellow: "amarillo", white: "blanco" };
+      const i = colors.indexOf(this.settings.helmetHud);
+      this.settings.helmetHud = colors[(i + 1) % colors.length];
+      this.settings.save();
+      this.say(`HUD casco: ${names[this.settings.helmetHud]}`);
+      return;
+    }
     if (code === "KeyO" && (this.state === TITLE || this.state === PAUSED)) {
       this.menuReturn = this.state;
       this.state = OPTIONS;
@@ -148,6 +158,10 @@ class Game {
     if (code === "KeyN") {
       this.sound.toggleMute();
       this.say(this.sound.muted ? "Sonido desactivado" : "Sonido activado");
+      return;
+    }
+    if (code === "KeyZ") {
+      if (this.minimap && this.minimap.cycleZoom) this.minimap.cycleZoom();
       return;
     }
     if (this.state === TITLE) {
@@ -164,16 +178,18 @@ class Game {
         this.state = PAUSED;
         this.sound.pause(true);
       } else if (code === "KeyM") this.fireSecondary();
+      else if (code === "Space") {
+        if (SECONDARY[this.secondary][0] !== "gun") this.fireSecondary();
+      }
       else if (code === "KeyF") {
         if (this.flares >= 2) {
           this.flares -= 2;
           this.defenses.dropFlares(this.plane, this.effects);
           this.sound.play("flare", 0.7);
         }
-      } else if (code === "KeyC") this.toggleView("target");
-      else if (code === "KeyV") this.toggleView("front");
+      } else if (code === "KeyC" || code === "KeyV") this.cycleView();
       else if (code === "KeyQ" || code === "KeyE") {
-        if (this.plane.barrelRoll(code === "KeyQ" ? -1 : 1, true)) this.sound.play("wind", 0.5);
+        if (this.plane.vehicleType !== 'apache' && this.plane.barrelRoll(code === "KeyQ" ? -1 : 1, true)) this.sound.play("wind", 0.5);
       } else if (code === "KeyX") {
         this.secondary = (this.secondary + 1) % SECONDARY.length;
         this.say(`Arma: ${SECONDARY[this.secondary][1]}`, 1.5);
@@ -201,6 +217,7 @@ class Game {
 
   fireSecondary() {
     const kind = SECONDARY[this.secondary][0];
+    if (kind === "gun") return; // cannon is fired by holding Space
     if (kind === "maverick") {
       const missile = this.launcher.fire(this.plane, this.locked, this.effects);
       if (missile) {
@@ -216,9 +233,11 @@ class Game {
         this.sound.play("release", 0.8);
         this.shake = Math.max(this.shake, 0.6);
       }
-    } else if (this.rockets.fire()) {
-      this.sound.play("missile", 0.4);
-      this.shake = Math.max(this.shake, 0.8);
+    } else if (kind === "rocket") {
+      if (this.rockets.fire()) {
+        this.sound.play("missile", 0.4);
+        this.shake = Math.max(this.shake, 0.8);
+      }
     }
   }
 
@@ -240,16 +259,14 @@ class Game {
     return this.nearby.find((t) => t.alive) || null;
   }
 
-  /** C / V: target view, front view, or back to the chase camera. */
-  toggleView(mode) {
-    if (mode === "target" && !this.viewTarget()) {
-      this.cameraMode = "chase";
-      this.say("Sin objetivo en el radar", 1.5);
-      return;
-    }
-    this.cameraMode = this.cameraMode === mode ? "chase" : mode;
-    this.say(this.cameraMode === "target" ? "Vista objetivo"
-      : this.cameraMode === "front" ? "Vista frontal" : "Cámara de persecución", 1.3);
+  /** C / V: cycle chase -> target -> front -> chase. Both keys behave the same. */
+  cycleView() {
+    const order = ["chase", "target", "front"];
+    let next = order[(order.indexOf(this.cameraMode) + 1) % order.length];
+    if (next === "target" && !this.viewTarget()) next = "front";
+    this.cameraMode = next;
+    this.say(next === "target" ? "Vista objetivo"
+      : next === "front" ? "Vista frontal" : "Cámara de persecución", 1.3);
   }
 
   /** Camera in front of the plane, looking back at it. */
@@ -309,6 +326,7 @@ class Game {
 
   secondaryCount() {
     const kind = SECONDARY[this.secondary][0];
+    if (kind === "gun") return this.gun.rounds;
     return { maverick: this.launcher.count, bomb: this.bombs.count, rocket: this.rockets.count }[kind];
   }
 
@@ -339,7 +357,8 @@ class Game {
         if (this.nextMissionIn <= 0) this.startNextMission();
       }
     }
-    const firing = fire && this.state === FLYING && this.gun.rounds > 0;
+    const gunSelected = SECONDARY[this.secondary][0] === "gun";
+    const firing = fire && gunSelected && this.state === FLYING && this.gun.rounds > 0;
     if (this.state === FLYING || this.state === CRASHED) {
       const destroyed = (t) => this.destroyed(t);
       this.gun.update(dt, firing, this.plane, this.world, this.effects, destroyed);
@@ -535,22 +554,59 @@ class Game {
     }
     scored.sort((a, b) => b[0] - a[0]);
     this.candidates = scored.map(([, t]) => t);
-    if (!this.candidates.includes(this.locked)) {
-      this.locked = this.candidates.length ? this.candidates[0] : null;
+    const radarAlive = this.nearby.filter((t) => t.alive);
+    if (this.locked && (!this.locked.alive || !radarAlive.includes(this.locked))) {
+      this.locked = this.candidates.length ? this.candidates[0] : (radarAlive[0] || null);
       if (this.locked) this.sound.play("lock", 0.45);
+    } else if (!this.locked && this.candidates.length) {
+      this.locked = this.candidates[0];
+      this.sound.play("lock", 0.45);
     }
   }
 
   cycleLock() {
-    if (!this.candidates.length) return;
-    const k = this.candidates.indexOf(this.locked);
-    this.locked = this.candidates[k >= 0 ? (k + 1) % this.candidates.length : 0];
+    const targets = this.nearby.filter((t) => t.alive);
+    if (!targets.length) return;
+    const k = targets.indexOf(this.locked);
+    this.locked = targets[k >= 0 ? (k + 1) % targets.length : 0];
     this.sound.play("lock", 0.45);
   }
 
   onRunway() {
     const p = this.plane;
     return p.onGround && this.world.runway.contains(p.x, p.z);
+  }
+
+  groundWarning() {
+    const p = this.plane;
+    if (this.state !== FLYING || p.onGround) return false;
+    const world = this.world;
+    const [vx, vy, vz] = p.forward();
+    const speed = Math.hypot(vx, vy, vz);
+    if (speed < 10) return false;
+    // Project current trajectory ahead and warn only on real terrain collision danger.
+    const lookAhead = clamp(900 / Math.max(30, speed), 2.5, 8);
+    const steps = 8;
+    let minClearance = Infinity;
+    let minTTI = Infinity;
+    for (let i = 1; i <= steps; i++) {
+      const t = (lookAhead * i) / steps;
+      const y = p.y + vy * t;
+      const gh = world.height(p.x + vx * t, p.z + vz * t) + C.GROUND_CLEARANCE;
+      const clearance = y - gh;
+      if (clearance < minClearance) minClearance = clearance;
+      if (clearance <= 0) {
+        minTTI = Math.min(minTTI, t);
+      }
+    }
+    if (minTTI < 4) return true; // projected impact within 4s
+    // Descending into rising terrain: close clearance and closing vertically
+    if (minClearance < 40 && vy < -3) {
+      const agl = p.y - (world.height(p.x, p.z) + C.GROUND_CLEARANCE);
+      const tti = agl / Math.max(1, -vy);
+      if (tti < 5) return true;
+    }
+    return false;
   }
 
   /** Stopped on the runway: fill the tank and reload the cannon and missiles. */
@@ -652,9 +708,11 @@ class Game {
     // aircraft keeps the same place on screen through banks, loops and barrel rolls.
     const tilt = rad(C.CAM_TILT), ct = Math.cos(tilt), st = Math.sin(tilt);
     const fpx = fx * ct + ux * st, fpy = fy * ct + uy * st, fpz = fz * ct + uz * st;
-    cam.x = p.x - fx * C.CAM_DISTANCE + ux * C.CAM_HEIGHT;
-    cam.y = p.y - fy * C.CAM_DISTANCE + uy * C.CAM_HEIGHT;
-    cam.z = p.z - fz * C.CAM_DISTANCE + uz * C.CAM_HEIGHT;
+    const camDist = p.vehicleType === 'apache' ? C.APACHE.CAM_DISTANCE : C.CAM_DISTANCE;
+    const camH = p.vehicleType === 'apache' ? C.APACHE.CAM_HEIGHT : C.CAM_HEIGHT;
+    cam.x = p.x - fx * camDist + ux * camH;
+    cam.y = p.y - fy * camDist + uy * camH;
+    cam.z = p.z - fz * camDist + uz * camH;
     // Never inside the ground: in a canyon the camera rises over a wall rather than through it
     cam.y = Math.max(this.world.height(cam.x, cam.z) + 3, cam.y);
     // Euler angles that describe that camera orientation (the HUD projects with the same ones)
@@ -693,7 +751,10 @@ class Game {
 
     const hud = this.hud;
     if (this.state === OPTIONS) {
-      if (this.menuReturn === TITLE) hud.text(FONT_BIG, C.TITLE, C.WHITE, [C.WIDTH / 2, C.HEIGHT * 0.1]);
+      if (this.menuReturn === TITLE) {
+        const t = (typeof VEHICLE_NAMES !== 'undefined' && VEHICLE_NAMES[SETTINGS.vehicle]) ? VEHICLE_NAMES[SETTINGS.vehicle].toUpperCase() : C.TITLE;
+        hud.text(FONT_BIG, t, C.WHITE, [C.WIDTH / 2, C.HEIGHT * 0.1]);
+      }
       this.menu.draw(hud);
       return;
     }
@@ -706,13 +767,8 @@ class Game {
     if (this.state === FLYING) {
       hud.sight(this);
       hud.navigation(this);
-      hud.approach(this);
     }
-    this.instruments.draw(ctx, p, world.height(p.x, p.z));
-    if (this.instruments.visible) {
-      this.minimap.draw(ctx, world, p, this.nearby, this.locked);
-      this.radar.draw(ctx, p, this.nearby, this.locked, this.time, world.runway, this.defenses.missiles);
-    }
+    this.instruments.draw(ctx, p, world.height(p.x, p.z), this.locked, this);
     hud.status(this);
     if (this.state === PAUSED) {
       hud.overlay("PAUSA", ["P o Espacio: continuar", "O: opciones  ·  Q: volver al menú"]);
@@ -748,8 +804,8 @@ function setFullscreen(on) {
 // --- Start ---
 
 const GAME_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "KeyW", "KeyS",
-  "KeyA", "KeyD", "KeyQ", "KeyE", "Enter", "Escape", "KeyM", "KeyX", "KeyF", "KeyC", "KeyV", "KeyI", "KeyN",
-  "KeyO", "KeyP", "KeyR"]);
+  "KeyA", "KeyD", "KeyQ", "KeyE", "Enter", "Escape", "KeyM", "KeyX", "KeyF", "KeyC", "KeyV", "KeyH", "KeyI", "KeyN",
+  "KeyO", "KeyP", "KeyR", "KeyZ"]);
 
 function run() {
   const canvas = document.getElementById("game");

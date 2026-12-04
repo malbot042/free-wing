@@ -1,6 +1,6 @@
-# Free Wing (Alas Libres en HTML)
+# A-10 Thunderbolt II / AH-64 Apache
 
-Versión para navegador de **Alas Libres**, el juego de vuelo en pseudo-3D escrito originalmente en Python con pygame-ce. Pilotas un A-10 Thunderbolt II en tres escenarios infinitos y cumples misiones de ataque a tierra con cañón, misiles, bombas y cohetes, mientras las defensas antiaéreas te disparan.
+Simulador arcade para navegador de un **A-10 Thunderbolt II** y un **AH-64 Apache** (evolución de *Alas Libres*), con vista 3D en three.js. Vuelas en tres escenarios infinitos y cumples misiones de ataque a tierra con cañón GAU-8, misiles Maverick, bombas Mk-82 y cohetes Hydra, mientras las defensas antiaéreas te disparan. Elige el vehículo en la pantalla de selección de misión.
 
 Es HTML y JavaScript puro, sin dependencias ni paso de compilación: Canvas 2D para el dibujo y Web Audio para el sonido, que se genera por código.
 
@@ -24,13 +24,14 @@ En la pantalla de título eliges el escenario con **1**, **2** o **3** (o con la
 | A / D | Girar el avión sobre su eje (sin virar); al soltar vuelve a nivel si «Estabilizar al soltar» está activo |
 | Q / E | Tonel de esquiva de 360° con deriva lateral, más suave y amplio |
 | W / S | Más / menos motor (en tierra, S frena) |
-| Espacio (mantener) | Cañón GAU-8 |
-| M | Disparar el arma secundaria |
-| X | Cambiar de arma secundaria: Maverick, bombas Mk-82, cohetes Hydra |
+| Espacio | Disparar el arma seleccionada (cañón: mantener) |
+| M | Disparar el arma seleccionada (alternativa) |
+| X | Rotar armamento: Cañón GAU-8, Maverick, bombas Mk-82, cohetes Hydra |
 | Tab | Cambiar de blanco fijado |
 | F | Soltar bengalas |
-| C | Vista del objetivo que tienes en el radar (pulsa otra vez para volver) |
-| V | Vista frontal: la cámara se coloca delante del avión y mira hacia atrás |
+| H | HUD del casco: cicla apagado, verde, rojo, amarillo, blanco (velocidad, altitud, horizonte) |
+| C / V | Cambiar vista: persecución, objetivo del radar y frontal (ambas teclas hacen lo mismo) |
+| Z | Zoom del mapa: acerca, aleja, vuelve al estado inicial |
 | I | Mostrar u ocultar instrumentos, radar y minimapa |
 | N | Activar o silenciar el sonido |
 | O | Opciones (en el título y en pausa) |
@@ -38,6 +39,10 @@ En la pantalla de título eliges el escenario con **1**, **2** o **3** (o con la
 | R | Salir con el siguiente avión tras estrellarte |
 
 La página ocupa toda la ventana y la vista se adapta al tamaño.
+
+### AH-64 Apache
+
+En el menú de selección puedes elegir **AH-64 Apache**. Controles: `W/S` colectivo (subir/bajar), flechas cíclico (pitch/roll), `A/D` pedales de yaw, `Q/E` yaw rápido. El resto de armas, HUD y misiones se comparten con el A-10.
 
 ## Misiones, aviones y récords
 
@@ -72,7 +77,7 @@ Aterriza en la pista y frena hasta pararte: se llenan el depósito, las armas y 
 
 ## Opciones
 
-Dificultad, volumen, sensibilidad del teclado, estabilizar al soltar, eje de cabeceo, distancia de visión, momento del día (día, atardecer, noche), clima (despejado, niebla, lluvia), pantalla completa, instrumentos y **efecto monitor CRT**. Se guardan en el `localStorage` del navegador.
+Dificultad, volumen general, volumen del motor, sensibilidad del teclado, estabilizar al soltar, eje de cabeceo, distancia de visión, momento del día (día, atardecer, noche), clima (despejado, niebla, lluvia), pantalla completa, instrumentos y **efecto monitor CRT**. Se guardan en el `localStorage` del navegador.
 
 ## Código
 

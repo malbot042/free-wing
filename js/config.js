@@ -5,7 +5,7 @@
 const C = {
   WIDTH: 960,
   HEIGHT: 600,
-  TITLE: "Alas Libres",
+  TITLE: "A-10 Thunderbolt II",
 
   // Camera
   FOV: 47, // field of view across the window's shorter side, degrees
@@ -125,6 +125,24 @@ const C = {
   RED: [235, 70, 60],
   GREEN: [110, 230, 120],
   DARK: [20, 24, 35],
+
+  // AH-64 Apache (arcade helicopter model)
+  APACHE: {
+    MAX_SPEED: 160,       // m/s, arcade
+    CRUISE_SPEED: 90,
+    CLIMB_RATE: 14,       // m/s collective climb
+    DESCENT_RATE: 12,
+    YAW_RATE: 1.8,        // rad/s pedals
+    CYCLIC_PITCH: 1.1,    // rad/s nose pitch
+    CYCLIC_ROLL: 1.2,     // rad/s bank
+    MAX_BANK: 55,
+    ACCEL: 72,            // strong forward accel when tilting nose
+    DRAG: 0.18,
+    HOVER_DAMP: 2.2,
+    START_ALT: 120,
+    CAM_DISTANCE: 38,
+    CAM_HEIGHT: 10,
+  },
 };
 
 // Difficulty levels, chosen in Options. Multipliers on the enemy values above, plus how many
