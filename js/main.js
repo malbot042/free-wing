@@ -50,7 +50,6 @@ class Game3D extends Game {
     if (this.burst > 0.02) hud.burst(this);
     if (this.state === FLYING) {
       hud.sight(this);
-      hud.navigation(this);
       if (this.settings.helmetHud && this.settings.helmetHud !== "off") hud.helmetHud(this);
     }
     this.instruments.draw(ctx, this.plane, world.height(this.plane.x, this.plane.z), this.locked, this);
