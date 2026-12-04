@@ -153,18 +153,20 @@ class Minimap {
       fillPoly(ctx, "#fff", [rot(0, 7), rot(-4, -4), rot(0, -2), rot(4, -4)]);
     }
 
-    // Off-map edge indicators for runway/objective (telemetry in map)
-    const edgeMark = (wx, wz, color, short) => {
+    // Edge indicators for runway (always) and objective (when off-map)
+    const edgeMark = (wx, wz, color, short, always = false) => {
       const p = toMap(wx, wz);
-      if (inside(p)) return;
+      if (!always && inside(p)) return;
       const cxm = x0 + size / 2, cym = y0 + size / 2;
       const dx = p[0] - cxm, dy = p[1] - cym;
+      const len = Math.hypot(dx, dy) || 1;
+      const tx = dx / len, ty = dy / len;
       const t = Math.min(
-        dx > 0 ? (x0 + size - 6 - cxm) / dx : dx < 0 ? (x0 + 6 - cxm) / dx : Infinity,
-        dy > 0 ? (y0 + size - 6 - cym) / dy : dy < 0 ? (y0 + 6 - cym) / dy : Infinity,
+        tx > 0 ? (x0 + size - 6 - cxm) / tx : tx < 0 ? (x0 + 6 - cxm) / tx : Infinity,
+        ty > 0 ? (y0 + size - 6 - cym) / ty : ty < 0 ? (y0 + 6 - cym) / ty : Infinity,
       );
-      const ex = cxm + dx * t, ey = cym + dy * t;
-      const a = Math.atan2(dx, -dy);
+      const ex = cxm + tx * t, ey = cym + ty * t;
+      const a = Math.atan2(tx, -ty);
       ctx.save();
       ctx.translate(ex, ey); ctx.rotate(a);
       ctx.fillStyle = color;
@@ -173,10 +175,10 @@ class Minimap {
       const dist = Math.hypot(wx - plane.x, wz - plane.z);
       ctx.fillStyle = color;
       ctx.font = '8px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const lx = cxm + dx * t * 0.82, ly = cym + dy * t * 0.82;
+      const lx = cxm + tx * (t - 12), ly = cym + ty * (t - 12);
       ctx.fillText(`${short} ${(dist / 1000).toFixed(1)}`, lx, ly);
     };
-    edgeMark(rw.x, rw.z, RUNWAY_COLOR, 'RWY');
+    edgeMark(rw.x, rw.z, RUNWAY_COLOR, 'RWY', true);
     const obj = locked && locked.alive ? locked : (world.targets || []).find(t => t.alive);
     if (obj) edgeMark(obj.x, obj.z, locked && locked.alive ? LOCK : BLIP, 'OBJ');
 
