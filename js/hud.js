@@ -327,29 +327,7 @@ class Hud {
   }
 
   status(game) {
-    const p = game.plane, settings = game.settings;
-    const cx = C.WIDTH / 2;
-    let y = 10;
-
-    const max = C.WIDTH - 20;
-    if (game.state === "flying" && game.defenses.missileWarning) {
-      if (Math.trunc(game.time * 6) % 2 === 0) this.text(FONT_BIG, "¡MISIL!", C.RED, [cx, y + 10]);
-      this.text(FONT_SMALL, `F: bengalas (${game.flares})  ·  vira fuerte`, C.YELLOW, [cx, y + 46]);
-      y += 40;
-    } else if (p.stalled && Math.trunc(game.time * 4) % 2 === 0) {
-      this.text(FONT, "¡PÉRDIDA! Baja el morro y acelera", C.RED, [cx, y], true, max);
-    } else if (p.fuel <= 0 && !p.onGround) {
-      this.text(FONT, "¡Sin combustible! Planea hasta la pista", C.RED, [cx, y], true, max);
-    } else if (p.fuel < C.FUEL_LOW && !p.onGround && Math.trunc(game.time * 2) % 2 === 0) {
-      this.text(FONT, "Combustible bajo: vuelve a la pista", C.YELLOW, [cx, y], true, max);
-    } else if (game.onRunway()) {
-      this.text(FONT_SMALL, `En la pista: S para frenar, repostar y rearmar. W y ${settings.climbKey} para despegar`,
-        C.YELLOW, [cx, y], true, max);
-    } else if (p.onGround) {
-      this.text(FONT_SMALL, `En tierra: solo se reposta en la pista. W y ${settings.climbKey} para despegar`,
-        C.YELLOW, [cx, y], true, max);
-    }
-    if (game.messageTime > 0) this.text(FONT, game.message, C.YELLOW, [cx, y + 36], true, max);
+    // Mission/runway/status info is shown in the bottom telemetry panel (instruments).
   }
 
   // --- Title ---

@@ -297,6 +297,56 @@ class Instruments {
     fillPoly(ctx, "rgb(120,255,150)", [[cx, cy - 5], [cx - 3, cy + 3], [cx + 3, cy + 3]]);
   }
 
+  drawWeaponRow(ctx, game, cx, y, m) {
+    const kinds = [
+      ['gun', 'CAÑ', game.gun.rounds],
+      ['maverick', 'MAV', game.launcher.count],
+      ['bomb', 'BOMB', game.bombs.count],
+      ['rocket', 'RKT', game.rockets.salvos],
+    ];
+    const selKind = SECONDARY[game.secondary][0];
+    const n = kinds.length;
+    const pad = 6, gap = 4;
+    const w = Math.min(34, Math.trunc((m.w - pad * 2 - gap * (n - 1)) / n));
+    const h = 16;
+    const totalW = n * w + (n - 1) * gap;
+    let x0 = cx - totalW / 2;
+    const top = y - h / 2;
+    for (let i = 0; i < n; i++) {
+      const [kind, label, ammo] = kinds[i];
+      const sel = kind === selKind;
+      const x = x0 + i * (w + gap);
+      ctx.save();
+      ctx.fillStyle = sel ? 'rgba(110,255,130,0.18)' : 'rgba(30,40,35,0.55)';
+      ctx.strokeStyle = sel ? 'rgb(110,255,130)' : 'rgb(55,70,60)';
+      ctx.lineWidth = sel ? 1.5 : 1;
+      roundRectPath(ctx, x, top, w, h, 3);
+      ctx.fill();
+      ctx.stroke();
+      // icon
+      const ic = sel ? 'rgb(110,255,130)' : 'rgb(120,140,125)';
+      const ix = x + w / 2, iy = top + 5;
+      ctx.strokeStyle = ic; ctx.fillStyle = ic; ctx.lineWidth = 1.2;
+      if (kind === 'gun') {
+        for (let b = -2; b <= 2; b++) { ctx.fillRect(ix - 6 + b * 3, iy - 1, 1.5, 3.5); }
+      } else if (kind === 'maverick') {
+        ctx.beginPath(); ctx.moveTo(ix, iy - 3); ctx.lineTo(ix + 3, iy + 2); ctx.lineTo(ix - 3, iy + 2); ctx.closePath(); ctx.fill();
+        ctx.fillRect(ix - 1, iy + 2, 2, 2);
+      } else if (kind === 'bomb') {
+        ctx.beginPath(); ctx.ellipse(ix, iy + 1, 3, 4, 0, 0, TAU); ctx.fill();
+      } else if (kind === 'rocket') {
+        ctx.fillRect(ix - 1.5, iy - 3, 3, 6);
+        ctx.beginPath(); ctx.moveTo(ix, iy - 5); ctx.lineTo(ix + 2.5, iy - 2); ctx.lineTo(ix - 2.5, iy - 2); ctx.closePath(); ctx.fill();
+      }
+      // ammo label
+      ctx.fillStyle = sel ? 'rgb(110,255,130)' : 'rgb(140,160,145)';
+      ctx.font = '6px monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(ammo), ix, top + 12);
+      ctx.restore();
+    }
+  }
+
   drawInfo(ctx, plane, game) {
     const m = this.infoRect;
     if (!m || !game || !game.world) return;
@@ -312,34 +362,54 @@ class Instruments {
     const warnGround = game.groundWarning && game.groundWarning();
     const fuelLow = plane.fuel > 0 && plane.fuel < C.FUEL_LOW && !plane.onGround;
     const fuelOut = plane.fuel <= 0 && !plane.onGround;
-    centeredText(ctx, this.fontMfd, warnGround ? "⚠ SUELO" : "MISIÓN", warnGround ? I_RED : green, [cx, m.y + 10]);
+    const missileWarn = game.defenses && game.defenses.missileWarning;
+    const hdr = warnGround ? "⚠ SUELO" : missileWarn ? "⚠ MISIL" : "MISIÓN";
+    const hdrColor = warnGround || missileWarn ? I_RED : green;
+    centeredText(ctx, this.fontMfd, hdr, hdrColor, [cx, m.y + 10]);
     drawLine(ctx, dim, [m.x + 6, m.y + 17], [m.x + m.w - 6, m.y + 17], 1);
     const world = game.world;
     const total = world.targets.length;
     const done = total - world.targetsLeft;
     const time = typeof fmtTime === "function" ? fmtTime(game.missionTime) : "";
-    const sel = SECONDARY[game.secondary];
-    const selKind = sel[0];
-    const selName = selKind === "gun" ? "CAÑ" : sel[1][0];
-    const ammoLine = selKind === "gun"
-      ? `ARMA ${selName} ${game.gun.rounds}`
-      : `ARMA ${selName} ${game.secondaryCount()}  CAÑ ${game.gun.rounds}`;
+    const rw = world.runway;
+    const rwDist = rw.distance(plane.x, plane.z);
+    const rwBrg = mod(deg(Math.atan2(rw.x - plane.x, rw.z - plane.z)) - plane.headingDeg + 540, 360) - 180;
+    const rwBrgTxt = `${rwBrg >= 0 ? 'D' : 'I'}${Math.abs(Math.round(rwBrg))}°`;
+    const rwDir = 'N-S'; // runway aligned along Z axis
+    const rwLine = rwDist > 0
+      ? `PISTA ${rwDir} ${(rwDist / 1000).toFixed(1)}KM BRG ${rwBrgTxt}`
+      : `SOBRE PISTA ${rwDir}`;
+
+    // Status/warning line (all varied info goes in bottom panel)
+    let status = [dim, rwLine];
+    if (warnGround) status = [I_RED, Math.trunc(game.time * 8) % 2 === 0 ? 'PULL UP - SUELO' : 'TIRA ARRIBA'];
+    else if (game.defenses && game.defenses.missileWarning) status = [I_RED, Math.trunc(game.time * 6) % 2 === 0 ? '¡MISIL! F:BENGALAS' : `BENGALAS ${game.flares}`];
+    else if (plane.stalled && !plane.onGround) status = [I_RED, '¡PÉRDIDA! BAJA MORRO'];
+    else if (fuelOut) status = [I_RED, Math.trunc(game.time * 4) % 2 === 0 ? 'SIN COMBUSTIBLE' : 'PLANEA A PISTA'];
+    else if (fuelLow) status = [amber, Math.trunc(game.time * 2) % 2 === 0 ? 'COMBUSTIBLE BAJO' : 'VUELVE A PISTA'];
+    else if (game.onRunway && game.onRunway()) status = [amber, 'EN PISTA: S FRENA/REARMA'];
+    else if (plane.onGround) status = [amber, 'EN TIERRA: VE A PISTA'];
+    else if (game.messageTime > 0 && game.message) status = [amber, game.message.toUpperCase().slice(0, 28)];
+    else if (game.locked) status = [amber, `BLANCO: ${game.locked.name}`];
+
     const lines = [
-      [white, `M${world.mission} ${done}/${total}  ${time}`],
-      [white, `PTS ${game.score}  AV ${game.aircraft}`],
-      [white, ammoLine],
+      [white, `M${world.mission} OBJ ${done}/${total} ${time}`],
+      [white, `PTS ${game.score} AV ${game.aircraft}`],
+      null, // weapon row drawn graphically
+      [dim, rwLine],
+      status,
     ];
-    if (warnGround) lines.push([I_RED, Math.trunc(game.time * 8) % 2 === 0 ? "PULL UP - SUELO" : "TIRA ARRIBA"]);
-    else if (fuelOut) lines.push([I_RED, Math.trunc(game.time * 4) % 2 === 0 ? "SIN COMBUSTIBLE" : "PLANEA A PISTA"]);
-    else if (fuelLow) lines.push([amber, Math.trunc(game.time * 2) % 2 === 0 ? "COMBUSTIBLE BAJO" : "VUELVE A PISTA"]);
-    else if (game.locked) lines.push([amber, `BLANCO: ${game.locked.name}`]);
-    else {
-      const rw = world.runway;
-      const dist = rw.distance(plane.x, plane.z);
-      lines.push([dim, dist > 0 ? `PISTA ${(dist / 1000).toFixed(1)}KM` : "SOBRE PISTA"]);
+    // Avoid duplicating runway line in status slot
+    if (status[1] === rwLine) {
+      if (game.locked) lines[4] = [amber, `BLANCO: ${game.locked.name}`];
+      else lines[4] = [dim, `OBJ REST ${world.targetsLeft}/${total}`];
     }
-    const lh = Math.max(11, Math.trunc((m.h - 26) / 4));
-    lines.slice(0, 4).forEach((l, i) => centeredText(ctx, this.fontMfd, l[1], l[0], [cx, m.y + 28 + i * lh]));
+    const lh = Math.max(10, Math.trunc((m.h - 24) / 5));
+    lines.slice(0, 5).forEach((l, i) => {
+      const ly = m.y + 24 + i * lh;
+      if (!l) { this.drawWeaponRow(ctx, game, cx, ly, m); return; }
+      centeredText(ctx, this.fontMfd, l[1], l[0], [cx, ly]);
+    });
   }
 
   drawMfd(ctx, plane, target, game = null) {
