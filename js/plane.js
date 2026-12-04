@@ -140,20 +140,23 @@ class Plane {
 
     // Ground
     const minY = groundH + C.GROUND_CLEARANCE;
+    const wasOnGround = this.onGround;
     this.onGround = false;
     if (this.y <= minY) {
       const hard = Math.abs(this.vy) > 8 || Math.abs(this.bank) > rad(25) || Math.abs(this.pitch) > rad(20);
       this.y = minY;
-      this.vy = 0;
-      this._hvx *= 0.5;
-      this._hvz *= 0.5;
+      if (this.vy < 0) this.vy = 0;
       if (hard || !groundOk) return 'crash';
       if (Math.abs(this._hvx) < 1 && Math.abs(this._hvz) < 1 && this.throttle < 0.35) {
         this.onGround = true;
         this._hvx = 0; this._hvz = 0; this.speed = 0;
-        this.pitch *= 0.5; this.bank *= 0.5;
-        return 'landed';
+        this.pitch *= Math.max(0, 1 - 2.5 * dt);
+        this.bank *= Math.max(0, 1 - 2.5 * dt);
+        return wasOnGround ? null : 'landed';
       }
+      // Rolling/sliding on ground: damp horizontal movement
+      this._hvx *= Math.max(0, 1 - 1.5 * dt);
+      this._hvz *= Math.max(0, 1 - 1.5 * dt);
     }
     return null;
   }

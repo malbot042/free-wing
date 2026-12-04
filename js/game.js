@@ -766,7 +766,6 @@ class Game {
     if (this.burst > 0.02) hud.burst(this);
     if (this.state === FLYING) {
       hud.sight(this);
-      hud.navigation(this);
     }
     this.instruments.draw(ctx, p, world.height(p.x, p.z), this.locked, this);
     hud.status(this);

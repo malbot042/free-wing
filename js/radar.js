@@ -152,6 +152,34 @@ class Minimap {
       const rot = (u, v) => [px + u * Math.cos(a) + v * Math.sin(a), py + u * Math.sin(a) - v * Math.cos(a)];
       fillPoly(ctx, "#fff", [rot(0, 7), rot(-4, -4), rot(0, -2), rot(4, -4)]);
     }
+
+    // Off-map edge indicators for runway/objective (telemetry in map)
+    const edgeMark = (wx, wz, color, short) => {
+      const p = toMap(wx, wz);
+      if (inside(p)) return;
+      const cxm = x0 + size / 2, cym = y0 + size / 2;
+      const dx = p[0] - cxm, dy = p[1] - cym;
+      const t = Math.min(
+        dx > 0 ? (x0 + size - 6 - cxm) / dx : dx < 0 ? (x0 + 6 - cxm) / dx : Infinity,
+        dy > 0 ? (y0 + size - 6 - cym) / dy : dy < 0 ? (y0 + 6 - cym) / dy : Infinity,
+      );
+      const ex = cxm + dx * t, ey = cym + dy * t;
+      const a = Math.atan2(dx, -dy);
+      ctx.save();
+      ctx.translate(ex, ey); ctx.rotate(a);
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(-3, 3); ctx.lineTo(3, 3); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      const dist = Math.hypot(wx - plane.x, wz - plane.z);
+      ctx.fillStyle = color;
+      ctx.font = '8px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const lx = cxm + dx * t * 0.82, ly = cym + dy * t * 0.82;
+      ctx.fillText(`${short} ${(dist / 1000).toFixed(1)}`, lx, ly);
+    };
+    edgeMark(rw.x, rw.z, RUNWAY_COLOR, 'RWY');
+    const obj = locked && locked.alive ? locked : (world.targets || []).find(t => t.alive);
+    if (obj) edgeMark(obj.x, obj.z, locked && locked.alive ? LOCK : BLIP, 'OBJ');
+
     smallLabel(ctx, "N", "#fff", x0 + size / 2, y0 + 3);
     const zLabel = this.zoomIndex === 0 ? "" : this.zoom > 1 ? " +" : " -";
     smallLabel(ctx, `MAPA${zLabel}`, "rgb(230,232,238)", x0 + size / 2, y0 + size - 14);

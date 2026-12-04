@@ -294,6 +294,35 @@ class Instruments {
       const p = scopePoint(m.pos[0], m.pos[2]);
       if (p && Math.trunc(time * 8) % 2 === 0) fillCircle(ctx, "#fff", p, 2.5);
     }
+    // Off-radar edge indicators for runway and objective (telemetry in radar)
+    const edgeMark = (x, z, color, short) => {
+      const dx = x - plane.x, dz = z - plane.z;
+      const dist = Math.hypot(dx, dz);
+      const right = dx * cosY - dz * sinY;
+      const ahead = dx * sinY + dz * cosY;
+      if (Math.hypot(right, ahead) <= C.RADAR_RANGE) return;
+      const a = Math.atan2(right, ahead);
+      const ex = cx + Math.sin(a) * (r - 7);
+      const ey = cy - Math.cos(a) * (r - 7);
+      ctx.save();
+      ctx.translate(ex, ey); ctx.rotate(a);
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(-3, 3); ctx.lineTo(3, 3); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = color;
+      ctx.font = '6px monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const lx = cx + Math.sin(a) * (r - 16);
+      const ly = cy - Math.cos(a) * (r - 16);
+      ctx.fillText(short, lx, ly - 4);
+      ctx.fillText(`${(dist / 1000).toFixed(1)}`, lx, ly + 4);
+    };
+    if (game && game.world && game.world.runway) {
+      const rw = game.world.runway;
+      edgeMark(rw.x, rw.z, 'rgb(225,228,235)', 'RWY');
+    }
+    const obj = locked && locked.alive ? locked : (game && game.world ? game.world.targets.find(t => t.alive) : null);
+    if (obj) edgeMark(obj.x, obj.z, locked && locked.alive ? 'rgb(255,225,90)' : 'rgb(255,80,60)', 'OBJ');
     fillPoly(ctx, "rgb(120,255,150)", [[cx, cy - 5], [cx - 3, cy + 3], [cx + 3, cy + 3]]);
   }
 
