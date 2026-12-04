@@ -28,7 +28,7 @@ class OptionsMenu {
       ["timeOfDay", "Momento del día", s.timeOfDay],
       ["weather", "Clima", s.weather],
       ["fullscreen", "Pantalla completa", yesNo(s.fullscreen)],
-      ["instruments", "Instrumentos, radar y mapa", yesNo(s.instruments)],
+      ["instruments", "Instrumentos y radar", yesNo(s.instruments)],
       ["crt", "Efecto monitor CRT", yesNo(s.crt)],
     ];
   }

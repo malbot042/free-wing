@@ -142,15 +142,15 @@ export class Menus {
       ['W / S', 'COLECTIVO SUBIR / BAJAR'], ['ESPACIO', 'DISPARAR ARMA'],
       ['X', 'CAMBIAR ARMA'], ['TAB', 'ELEGIR BLANCO'],
       ['A / D', 'PEDALES YAW'], ['Q / E', 'PEDALES YAW'],
-      ['C / V', 'CAMBIAR VISTA'], ['F', 'BENGALAS'],
-      ['H · I · N · Z', 'HUD CASCO · INSTR. · SONIDO · ZOOM MAPA'], ['P / ESC', 'PAUSA'],
+      ['V', 'CAMBIAR VISTA'], ['F', 'BENGALAS'],
+      ['H · I · N · Z', 'HUD CASCO · INSTR. · SONIDO · ZOOM RADAR'], ['P / ESC', 'PAUSA'],
     ] : [
       [climb, 'MORRO ARRIBA / ABAJO'], ['← →', 'GIRAR'],
       ['W / S', 'ACELERAR / FRENAR'], ['ESPACIO', 'DISPARAR ARMA'],
       ['X', 'CAMBIAR ARMA'], ['TAB', 'ELEGIR BLANCO'],
       ['A / D', 'GIRA SOBRE EL EJE, SIN VIRAR'], ['Q / E', 'TONEL DE ESQUIVA'],
-      ['C / V', 'CAMBIAR VISTA'], ['F', 'BENGALAS'],
-      ['H · I · N · Z', 'HUD CASCO · INSTR. · SONIDO · ZOOM MAPA'], ['P / ESC', 'PAUSA'],
+      ['V', 'CAMBIAR VISTA'], ['F', 'BENGALAS'],
+      ['H · I · N · Z', 'HUD CASCO · INSTR. · SONIDO · ZOOM RADAR'], ['P / ESC', 'PAUSA'],
     ];
     this.box(30, y, UW - 60, 84);
     rows.forEach(([k, d], i) => {
@@ -473,7 +473,7 @@ export class Menus {
       'FLECHAS: CÍCLICO PARA INCLINAR Y MOVER EL HELICÓPTERO.',
       'A/D SON PEDALES DE YAW; Q/E TAMBIÉN GIRAN EL MORRO.',
       'TAB FIJA BLANCO VISIBLE EN RADAR; F SUELTA BENGALAS.',
-      'C/V CAMBIAN LA VISTA; H CICLA EL HUD DEL CASCO.',
+      'V CAMBIA LA VISTA; H CICLA EL HUD DEL CASCO.',
       'ATERRIZA SUAVE Y DETENTE PARA REPOSTAR, REARMAR Y REPARAR.',
     ] : [
       'X ROTA EL ARMAMENTO: CAÑÓN, MAVERICK, BOMBAS Y COHETES.',
@@ -482,7 +482,7 @@ export class Menus {
       'A/D GIRAN EL AVIÓN SOBRE SU EJE, SIN VIRAR (MANTENER).',
       'Q/E HACEN UN TONEL DE ESQUIVA SUAVE, CON DERIVA LATERAL.',
       'TAB FIJA EL BLANCO VISIBLE EN EL RADAR; F SUELTA BENGALAS.',
-      'C/V CAMBIAN LA VISTA; H CICLA EL HUD DEL CASCO: VERDE, ROJO, AMARILLO, BLANCO.',
+      'V CAMBIA LA VISTA; H CICLA EL HUD DEL CASCO: VERDE, ROJO, AMARILLO, BLANCO.',
       'ATERRIZA EN LA PISTA Y DETENTE PARA REPOSTAR, REARMAR Y REPARAR.',
     ];
     lines.forEach((line, i) => this.text(line, 36, 152 + i * 12, '#c8d0e0', 1, 'left', '#000', UW - 72));

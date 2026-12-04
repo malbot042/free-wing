@@ -43,6 +43,16 @@ class Instruments {
   constructor() {
     this.visible = true;
     this.size = null;
+    this.radarZoomIndex = 0;
+    this.radarZooms = [1, 1.6, 0.65]; // 1=normal, >1=zoom in, <1=zoom out
+  }
+
+  get radarRange() {
+    return C.RADAR_RANGE * (this.radarZooms[this.radarZoomIndex] || 1);
+  }
+
+  cycleRadarZoom() {
+    this.radarZoomIndex = (this.radarZoomIndex + 1) % this.radarZooms.length;
   }
 
   /** Y of the panel's top edge, or the window bottom when hidden. */
@@ -63,11 +73,10 @@ class Instruments {
     this.labelH = Math.max(15, Math.trunc(r * 0.4));
     const barW = Math.max(10, Math.trunc(r * 0.28));
     const barGap = Math.max(12, Math.trunc(r * 0.55));
-    const mapSize = 2 * r;
     const baseInfoW = Math.max(120, Math.trunc(r * 2.8));
     const baseMfdW = Math.max(150, Math.trunc(r * 4.0));
-    // [MAP] [5 dials] [3 bars] [INFO] [TARGET MFD] [ILS MFD]
-    const baseWidth = mapSize + 5 * 2 * r + 9 * this.gap + 3 * barW + 2 * barGap + baseInfoW + baseMfdW;
+    // [5 dials] [3 bars] [INFO] [TARGET MFD] [ILS MFD] (map removed; radar has zoom)
+    const baseWidth = 5 * 2 * r + 8 * this.gap + 3 * barW + 2 * barGap + baseInfoW + baseMfdW;
     const fullW = Math.max(baseWidth, w - 12);
     const extra = fullW - baseWidth;
     const infoW = baseInfoW + Math.floor(extra * 0.28);
@@ -76,9 +85,8 @@ class Instruments {
     const height = 2 * r + this.labelH + 2 * (this.gap >> 1) + 6;
     this.rect = { x: Math.floor((w - width) / 2), y: h - height - 6, w: width, h: height };
     const cy = this.rect.y + (this.gap >> 1) + r + 2;
-    let x = this.rect.x + this.gap;
-    this.mapRect = { x, y: cy - r, w: mapSize, h: 2 * r };
-    x += mapSize + this.gap + r;
+    let x = this.rect.x + this.gap + r;
+    this.mapRect = null;
     this.centers = [0, 1, 2, 3, 4].map((k) => [x + k * (2 * r + this.gap), cy]);
     const barX = this.centers[4][0] + r + this.gap;
     const bar = (k) => ({ x: barX + k * (barW + barGap), y: cy - r + 4, w: barW, h: 2 * r - 8 });
@@ -215,7 +223,7 @@ class Instruments {
       `${pitch >= 0 ? "+" : ""}${pitch}°  ${Math.round(Math.abs(deg(plane.roll)))}°`,
       `${Math.round(altitude)} m  suelo ${Math.round(aboveGround)}`,
       `${String(Math.round(heading) % 360).padStart(3, "0")}° ${cardinal}`,
-      `RADAR ${(C.RADAR_RANGE / 1000).toFixed(0)} km`,
+      `RADAR Z ${(this.radarRange / 1000).toFixed(1)} km`,
     ];
     const y = this.rect.y + this.rect.h - (this.labelH >> 1) - 4;
     this.centers.forEach(([x], k) => centeredText(ctx, this.fontLabel, labels[k] || "", I_TICK, [x, y]));
@@ -226,12 +234,6 @@ class Instruments {
     const combColor = combWarn ? (Math.trunc((game && game.time || 0) * 2) % 2 === 0 ? I_RED : I_AMBER) : I_LABEL;
     centeredText(ctx, this.fontDial, combWarn ? "COMB BAJO" : "COMB", combColor, [mid(this.fuelRect), y]);
     centeredText(ctx, this.fontDial, "INTEG", damaged ? I_RED : I_LABEL, [mid(this.healthRect), y]);
-    if (this.mapRect && game && game.minimap) {
-      const mr = this.mapRect;
-      // inset map slightly for bezel
-      game.minimap.draw(ctx, game.world, plane, game.nearby || [], game.locked, { x: mr.x + 2, y: mr.y + 2, w: mr.w - 4, h: mr.h - 4 });
-      centeredText(ctx, this.fontDial, "MAPA Z", I_LABEL, [mr.x + mr.w / 2, y]);
-    }
     this.drawInfo(ctx, plane, game);
     this.drawMfd(ctx, plane, target, game);
     this.drawIlsScreen(ctx, plane, game);
@@ -264,13 +266,14 @@ class Instruments {
     drawLine(ctx, "rgb(120,255,150)", [cx, cy], [cx + Math.sin(sweep) * (r - 2), cy - Math.cos(sweep) * (r - 2)], 2);
     ringCircle(ctx, I_BEZEL, center, r, 3);
 
+    const range = this.radarRange;
     const sinY = Math.sin(plane.yaw), cosY = Math.cos(plane.yaw);
     const scopePoint = (x, z) => {
       const dx = x - plane.x, dz = z - plane.z;
       const right = dx * cosY - dz * sinY;
       const ahead = dx * sinY + dz * cosY;
-      if (Math.hypot(right, ahead) > C.RADAR_RANGE) return null;
-      return [cx + (right / C.RADAR_RANGE) * (r - 4), cy - (ahead / C.RADAR_RANGE) * (r - 4)];
+      if (Math.hypot(right, ahead) > range) return null;
+      return [cx + (right / range) * (r - 4), cy - (ahead / range) * (r - 4)];
     };
 
     if (game && game.world && game.world.runway) {
@@ -300,7 +303,7 @@ class Instruments {
       const dist = Math.hypot(dx, dz);
       const right = dx * cosY - dz * sinY;
       const ahead = dx * sinY + dz * cosY;
-      if (Math.hypot(right, ahead) <= C.RADAR_RANGE) return;
+      if (Math.hypot(right, ahead) <= range) return;
       const a = Math.atan2(right, ahead);
       const ex = cx + Math.sin(a) * (r - 7);
       const ey = cy - Math.cos(a) * (r - 7);

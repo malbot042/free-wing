@@ -21,7 +21,6 @@ class Game {
     this.plane = new Plane();
     this.instruments = new Instruments();
     this.radar = new Radar();
-    this.minimap = new Minimap();
     this.sound = new Sound();
     for (const name of ["volume", "engine", "view", "instruments"]) this.applySetting(name);
     this.shake = 0; // camera shake, in metres
@@ -99,9 +98,8 @@ class Game {
     this.nearby = [];
     this.scanTimer = 0;
     this.updateCamera(1.0);
-    // Generate the targets and minimap area now, so the first frames of flight don't stutter
+    // Generate the targets now, so the first frames of flight don't stutter
     this.scan(0);
-    this.minimap.prepare(world, p);
   }
 
   resize(width, height) {
@@ -161,7 +159,7 @@ class Game {
       return;
     }
     if (code === "KeyZ") {
-      if (this.minimap && this.minimap.cycleZoom) this.minimap.cycleZoom();
+      if (this.instruments && this.instruments.cycleRadarZoom) this.instruments.cycleRadarZoom();
       return;
     }
     if (this.state === TITLE) {
@@ -187,7 +185,7 @@ class Game {
           this.defenses.dropFlares(this.plane, this.effects);
           this.sound.play("flare", 0.7);
         }
-      } else if (code === "KeyC" || code === "KeyV") this.cycleView();
+      } else if (code === "KeyV") this.cycleView();
       else if (code === "KeyQ" || code === "KeyE") {
         if (this.plane.vehicleType !== 'apache' && this.plane.barrelRoll(code === "KeyQ" ? -1 : 1, true)) this.sound.play("wind", 0.5);
       } else if (code === "KeyX") {
@@ -259,7 +257,7 @@ class Game {
     return this.nearby.find((t) => t.alive) || null;
   }
 
-  /** C / V: cycle chase -> target -> front -> chase. Both keys behave the same. */
+  /** V: cycle chase -> target -> front -> chase. */
   cycleView() {
     const order = ["chase", "target", "front"];
     let next = order[(order.indexOf(this.cameraMode) + 1) % order.length];
@@ -803,7 +801,7 @@ function setFullscreen(on) {
 // --- Start ---
 
 const GAME_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "KeyW", "KeyS",
-  "KeyA", "KeyD", "KeyQ", "KeyE", "Enter", "Escape", "KeyM", "KeyX", "KeyF", "KeyC", "KeyV", "KeyH", "KeyI", "KeyN",
+  "KeyA", "KeyD", "KeyQ", "KeyE", "Enter", "Escape", "KeyM", "KeyX", "KeyF", "KeyV", "KeyH", "KeyI", "KeyN",
   "KeyO", "KeyP", "KeyR", "KeyZ"]);
 
 function run() {

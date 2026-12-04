@@ -366,7 +366,7 @@ class Hud {
     const controls = [
       `${climb}: subir  ·  ${settings.diveKey}: bajar  ·  flechas laterales: girar  ·  W / S: motor`,
       "Mantén el morro arriba o abajo para el loop completo  ·  A/D: girar sobre el eje  ·  Q/E: tonel de esquiva",
-      "M: arma secundaria  ·  X: cambiar arma  ·  Tab: blanco  ·  F: bengalas  ·  C/V: vista objetivo/frontal",
+      "M: arma secundaria  ·  X: cambiar arma  ·  Tab: blanco  ·  F: bengalas  ·  V: cambiar vista",
       "Para en la pista para repostar, rearmar y reparar  ·  I: instrumentos  ·  N: sonido  ·  P: pausa",
     ];
     const width = Math.min(660, C.WIDTH - 20);

@@ -30,9 +30,9 @@ En la pantalla de título eliges el escenario con **1**, **2** o **3** (o con la
 | Tab | Cambiar de blanco fijado |
 | F | Soltar bengalas |
 | H | HUD del casco: cicla apagado, verde, rojo, amarillo, blanco (velocidad, altitud, horizonte) |
-| C / V | Cambiar vista: persecución, objetivo del radar y frontal (ambas teclas hacen lo mismo) |
-| Z | Zoom del mapa: acerca, aleja, vuelve al estado inicial |
-| I | Mostrar u ocultar instrumentos, radar y minimapa |
+| V | Cambiar vista: persecución, objetivo del radar y frontal |
+| Z | Zoom del radar: acerca, aleja, vuelve al estado inicial |
+| I | Mostrar u ocultar instrumentos y radar |
 | N | Activar o silenciar el sonido |
 | O | Opciones (en el título y en pausa) |
 | P o Esc | Pausa (Q en pausa: volver al menú) |
