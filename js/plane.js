@@ -70,9 +70,13 @@ class Plane {
 
   helicopterUpdate(dt, rollIn, pitchIn, throttleIn, groundH, groundOk, axialIn = 0) {
     const H = C.APACHE;
+    const assist = SETTINGS.heliAssist !== false;
     // Collective (W/S): throttle reused as collective power 0..1
     this.throttle = clamp(this.throttle + throttleIn * 0.5 * dt, 0, 1);
     if (this.fuel <= 0) this.throttle = 0;
+    if (assist && Math.abs(throttleIn) < 0.01 && !this.onGround) {
+      this.throttle += (0.52 - this.throttle) * 1.2 * dt;
+    }
 
     // Yaw pedals on A/D/Q/E - progressive smoothing
     const yawTarget = Math.abs(axialIn) > 0.01 ? axialIn * H.YAW_RATE : 0;
@@ -83,10 +87,12 @@ class Plane {
 
     // Cyclic: pitch and roll
     const maxBank = rad(H.MAX_BANK);
+    const pitchReturn = assist ? 0.8 : 1.8;
+    const bankReturn = assist ? 0.9 : 2.0;
     if (Math.abs(pitchIn) > 0.01) this.pitch = clamp(this.pitch + pitchIn * H.CYCLIC_PITCH * dt, -rad(35), rad(35));
-    else if (SETTINGS.autoLevel) this.pitch -= this.pitch * 1.8 * dt;
+    else if (SETTINGS.autoLevel) this.pitch -= this.pitch * pitchReturn * dt;
     if (Math.abs(rollIn) > 0.01) this.bank = clamp(this.bank + rollIn * H.CYCLIC_ROLL * dt, -maxBank, maxBank);
-    else if (SETTINGS.autoLevel) this.bank -= this.bank * 2.0 * dt;
+    else if (SETTINGS.autoLevel) this.bank -= this.bank * bankReturn * dt;
     this.axis = 0;
     this.roll = this.bank;
 
@@ -97,11 +103,12 @@ class Plane {
 
     // Collective controls vertical rate (separated from forward speed)
     const hoverThrottle = 0.52;
-    const targetVy = power <= 0 ? -H.DESCENT_RATE - 6
+    let targetVy = power <= 0 ? -H.DESCENT_RATE - 6
       : (this.throttle - hoverThrottle) * (this.throttle >= hoverThrottle
         ? (H.CLIMB_RATE / (1 - hoverThrottle))
         : (H.DESCENT_RATE / hoverThrottle));
-    const vyRate = this.onGround ? 4.0 : 2.8;
+    if (assist && Math.abs(throttleIn) < 0.01 && !this.onGround && power > 0) targetVy = 0;
+    const vyRate = this.onGround ? 4.0 : (assist ? 3.5 : 2.8);
     this.vy += (clamp(targetVy, -H.DESCENT_RATE - 6, H.CLIMB_RATE) - this.vy) * vyRate * dt;
 
     // Horizontal acceleration from tilt (nose down = forward)

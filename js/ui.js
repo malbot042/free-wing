@@ -331,6 +331,7 @@ export class Menus {
       ['engine', 'VOLUMEN DEL MOTOR', s.engine],
       ['keySens', 'SENSIBILIDAD TECLADO', s.keySens],
       ['autoLevel', 'ESTABILIZAR AL SOLTAR', yes(s.autoLevel)],
+      ['heliAssist', 'ASISTENCIA HELICÓPTERO', yes(s.heliAssist)],
       ['sound', 'SONIDO', this.game.sound.muted ? 'NO (N)' : 'SÍ'],
       ['invertPitch', 'MORRO ARRIBA CON', s.climbKey.toUpperCase()],
       ['difficulty', 'DIFICULTAD', s.difficulty.toUpperCase()],

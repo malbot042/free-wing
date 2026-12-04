@@ -40,6 +40,7 @@ class Settings {
     this.crt = true; // old-monitor effect
     this.difficulty = "normal";
     this.vehicle = "a10"; // a10 | apache
+    this.heliAssist = true; // hover/attitude assist for helicopter
   }
 
   /** Saved settings, or defaults for anything missing or unreadable. */
