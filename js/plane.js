@@ -266,8 +266,9 @@ class Plane {
     }
     let power = this.fuel > 0 ? this.throttle : 0;
     if (this.health < C.PLANE_DAMAGED) power *= 0.75; // a damaged engine can't give full thrust
-    const idle = this.onGround || this.fuel <= 0 ? 0 : ((spec&&spec.engineIdle)||C.ENGINE_IDLE_SPEED);
-    const target = idle + power * (((spec&&spec.engineFull)||C.ENGINE_FULL_SPEED) - idle);
+    const topSpeed = (spec && spec.maxSpeed) || C.MAX_SPEED;
+    // Proportional: throttle 50% -> target 50% of max speed
+    const target = power * topSpeed;
     const response = this.onGround ? C.GROUND_ENGINE_RESPONSE : C.ENGINE_RESPONSE;
     // Thrust and drag are limited, so a steep climb bleeds speed like in a real A-10
     const engine = clamp((target - this.speed) * response, -C.ENGINE_MAX_DECEL, C.ENGINE_MAX_ACCEL);
