@@ -1051,12 +1051,14 @@ class Instruments {
     centeredText(ctx, this.fontMfd, name.length > 14 ? name.slice(0, 14) : name, green, [cx, m.y + 56]);
     centeredText(ctx, this.fontMfd, `${(dist / 1000).toFixed(2)} KM`, green, [cx, m.y + 68]);
     const brg = `${bearing >= 0 ? "D" : "I"} ${Math.abs(Math.round(bearing))}°`;
-    const spd = (typeof target.moveSpeed === 'number' && target.moveSpeed > 0) ? `  ${Math.round(target.moveSpeed * 3.6)}KM/H` : '';
-    centeredText(ctx, this.fontMfd, `RUMBO ${brg}${spd}`, dim, [cx, m.y + 81]);
+    centeredText(ctx, this.fontMfd, `RUMBO ${brg}`, dim, [cx, m.y + 80]);
+    const spd = (typeof target.moveSpeed === 'number' && target.moveSpeed > 0) ? Math.round(target.moveSpeed * 3.6) : 0;
+    const tAlt = Math.max(0, Math.round((target.y || 0) - C.GROUND_CLEARANCE));
+    centeredText(ctx, this.fontMfd, `VEL ${spd} KM/H  ALT ${tAlt} M`, dim, [cx, m.y + 92]);
     if (alive) {
       const maxHp = (TARGET_SPECS[target.kind] || [target.hp])[0];
       const frac = clamp(target.hp / Math.max(1, maxHp), 0, 1);
-      const bx = m.x + 8, bw = m.w - 16, by = m.y + 90, bh = 4;
+      const bx = m.x + 8, bw = m.w - 16, by = m.y + 101, bh = 4;
       ctx.fillStyle = "rgb(25,45,30)";
       ctx.fillRect(bx, by, bw, bh);
       ctx.fillStyle = frac > 0.5 ? green : frac > 0.25 ? amber : red;
