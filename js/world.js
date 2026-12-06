@@ -103,7 +103,9 @@ class World {
         return new Runway(x, sum / samples.length, z, C.RUNWAY_LENGTH, C.RUNWAY_WIDTH);
       }
     }
-    throw new Error(`no room for a runway in ${this.sc.name}`);
+    // Fallback: place at origin
+    const y = this.sc.height(0, 0);
+    return new Runway(0, y, 0, C.RUNWAY_LENGTH, C.RUNWAY_WIDTH);
   }
 
   // --- Tiles ---

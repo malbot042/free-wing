@@ -185,7 +185,7 @@ class Game {
       return;
     }
     if (this.state === TITLE) {
-      const digit = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[code];
+      const digit = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3 }[code];
       if (digit !== undefined) this.loadScenario(digit);
       else if (code === "ArrowLeft" || code === "ArrowRight") {
         this.loadScenario(this.scenarioIndex + (code === "ArrowRight" ? 1 : -1));
@@ -195,6 +195,7 @@ class Game {
       }
     } else if (this.state === FLYING) {
       if (code === "Escape") {
+        if (this.mapFull) { this.mapFull = false; return; }
         this.state = PAUSED;
         this.sound.pause(true);
       } else if (code === "KeyP") {
@@ -205,8 +206,9 @@ class Game {
           this.plane.gearDown = !this.plane.gearDown;
           this.say(this.plane.gearDown ? "Tren de aterrizaje: desplegado" : "Tren de aterrizaje: replegado");
         }
-      } else if (code === "KeyM") this.fireSecondary();
-      else if (code === "Space") {
+      } else if (code === "KeyM") {
+        this.mapOverlay = !this.mapOverlay;
+      } else if (code === "Space") {
         if (SECONDARY[this.secondary][0] !== "gun") this.fireSecondary();
       }
       else if (code === "KeyF") {
@@ -459,8 +461,12 @@ class Game {
       }
 
       // Obstacle ahead warning: same flight level, impact within 1 km
-      if (this.obstacleAhead()) {
-        this.warningReason = "OBSTACULO < 1KM";
+      const obs = this.obstacleAhead();
+      this.obstacleWarning = obs;
+      if (obs) {
+        const dist = Math.max(0, Math.round(obs.dist));
+        const name = (obs.name || 'obstaculo').toUpperCase().slice(0, 10);
+        this.warningReason = `COLISION ${name} ${dist}M`;
         this._obstacleWarnTimer = (this._obstacleWarnTimer || 0) - dt;
         if (this._obstacleWarnTimer <= 0) {
           this.sound.play('warning', 0.8);
@@ -689,40 +695,39 @@ class Game {
 
   obstacleAhead() {
     const p = this.plane;
-    if (this.state !== FLYING || p.onGround) return false;
+    if (this.state !== FLYING || p.onGround) return null;
     const [vx, vy, vz] = p.velocity();
     const speed = Math.hypot(vx, vy, vz);
-    if (speed < 5) return false;
+    if (speed < 5) return null;
     const nx = vx / speed, ny = vy / speed, nz = vz / speed;
     const margin = 28;
     const lookDist = 1000;
+    let best = null;
 
-    const pathHits = (obj) => {
-      if (!obj || !obj.alive || obj.kind === 'cloud') return false;
+    const consider = (obj, name) => {
+      if (!obj || !obj.alive || obj.kind === 'cloud') return;
       const dx = obj.x - p.x;
       const dz = obj.z - p.z;
       const along = dx * nx + dz * nz;
-      if (along < 0 || along > lookDist) return false;
+      if (along < 0 || along > lookDist) return;
       const cxp = p.x + nx * along;
       const cyp = p.y + ny * along;
       const czp = p.z + nz * along;
       const lateral = Math.hypot(cxp - obj.x, czp - obj.z);
       const radius = obj.radius || Math.max(obj.halfLen || 0, obj.halfWid || 0, 4);
-      if (lateral > radius + margin) return false;
+      if (lateral > radius + margin) return;
       const top = obj.y + (obj.height || 0) + (obj.roof || 0) + 10;
       const bottom = obj.y - 5;
-      return cyp >= bottom && cyp <= top;
+      if (cyp < bottom || cyp > top) return;
+      const dist = Math.hypot(cxp - p.x, cyp - p.y, czp - p.z);
+      if (!best || dist < best.dist) best = { name: name || obj.name || obj.kind || 'obstáculo', dist };
     };
 
     // Alive targets/buildings ahead at same flight level within 1 km.
-    for (const t of this.world.targetsNear(p.x, p.z, lookDist + 200)) {
-      if (pathHits(t)) return true;
-    }
+    for (const t of this.world.targetsNear(p.x, p.z, lookDist + 200)) consider(t, t.name);
 
     // Scenery obstacles (houses/trees) ahead at same level.
-    for (const obj of this.world.sceneryNear(p.x, p.z, lookDist + 200)) {
-      if (pathHits(obj)) return true;
-    }
+    for (const obj of this.world.sceneryNear(p.x, p.z, lookDist + 200)) consider(obj, obj.name);
 
     // Fallback dense sampling for any solid object directly on path.
     const steps = 50; // 20m spacing
@@ -738,12 +743,14 @@ class Game {
       for (let di = -1; di <= 1; di++) {
         for (let dj = -1; dj <= 1; dj++) {
           for (const obj of this.world.tile(ti + di, tj + dj).objects) {
-            if (obj.kind !== "cloud" && obj.alive !== false && obj.blocks && obj.blocks(x, y, z)) return true;
+            if (obj.kind === "cloud" || obj.alive === false || !obj.blocks || !obj.blocks(x, y, z)) continue;
+            const dist = Math.hypot(x - p.x, y - p.y, z - p.z);
+            if (!best || dist < best.dist) best = { name: obj.name || obj.kind || 'obstáculo', dist };
           }
         }
       }
     }
-    return false;
+    return best;
   }
 
   groundWarning() {
@@ -1013,7 +1020,8 @@ function setFullscreen(on) {
 const GAME_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "KeyW", "KeyS",
   "KeyA", "KeyD", "KeyQ", "KeyE", "Enter", "Escape", "KeyM", "KeyX", "KeyF", "KeyV", "KeyH", "KeyI", "KeyN",
   "KeyO", "KeyP", "KeyR", "KeyT", "KeyG", "KeyZ",
-  "Numpad0", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9"]);
+  "Numpad0", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9",
+  "Minus", "Equal", "NumpadAdd", "NumpadSubtract"]);
 
 function run() {
   const canvas = document.getElementById("game");

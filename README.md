@@ -1,6 +1,6 @@
 # A-10 Thunderbolt II / AH-64 Apache
 
-Simulador arcade para navegador de un **A-10 Thunderbolt II** y un **AH-64 Apache** (evolución de *Alas Libres*), con vista 3D en three.js. Vuelas en tres escenarios infinitos y cumples misiones de ataque a tierra con cañón GAU-8, misiles Maverick, bombas Mk-82 y cohetes Hydra, mientras las defensas antiaéreas te disparan. Elige el vehículo en la pantalla de selección de misión.
+Simulador arcade para navegador de un **A-10 Thunderbolt II** y un **AH-64 Apache** (evolución de *Alas Libres*), con vista 3D en three.js. Vuelas en cuatro escenarios infinitos y cumples misiones de ataque a tierra con cañón GAU-8, misiles Maverick, bombas Mk-82 y cohetes Hydra, mientras las defensas antiaéreas te disparan. Elige el vehículo en la pantalla de selección de misión.
 
 Es HTML y JavaScript puro, sin dependencias ni paso de compilación: Canvas 2D para el HUD/instrumentos y Web Audio para el sonido, que se genera por código.
 
@@ -15,7 +15,7 @@ python3 -m http.server 8000
 # y abre http://localhost:8000
 ```
 
-En la pantalla de título eliges el escenario con **1**, **2** o **3** (o con las flechas) y el vehículo (A-10 / Apache), y pulsas **Espacio**. La misión empieza en **pista, listo para despegar** (el A-10 con tren abajo y freno de parking; el Apache en el **helipuerto**). El sonido arranca con la primera tecla que pulses, porque los navegadores no permiten reproducir audio antes.
+En la pantalla de título eliges el escenario con **1-4** (o con las flechas) y el vehículo (A-10 / Apache), y pulsas **Espacio**. La misión empieza en **pista, listo para despegar** (el A-10 con tren abajo y freno de parking; el Apache en el **helipuerto**). El sonido arranca con la primera tecla que pulses, porque los navegadores no permiten reproducir audio antes.
 
 | Tecla | Acción |
 |---|---|
@@ -61,6 +61,7 @@ En el menú de selección puedes elegir **AH-64 Apache**. Controles: `W/S` colec
 1. **Valle verde:** campos, bosques, lagos y casas. Objetivos: convoyes, depósitos de combustible y una torre de radio.
 2. **Desierto:** dunas suaves y algún oasis con palmeras. Objetivos: una refinería y torres de petróleo.
 3. **Cañón:** una meseta surcada por cañones sinuosos con un río en el fondo. Chocar con una pared es estrellarte, pero también te cubren del fuego enemigo.
+4. **Islas Pacífico:** archipiélago tropical con agua, islas y bases costeras. Incluye **barcos** para hundir además de objetivos en tierra.
 
 Los elementos del escenario (casas, árboles, objetivos) pueden **destruirse** y dejan restos/marca quemada.
 

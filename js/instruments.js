@@ -284,6 +284,197 @@ class Instruments {
     const r = Math.floor(Math.min(m.w, m.h) / 2) - 10;
     centeredText(ctx, this.fontDial, `RADAR Z ${(this.radarRange / 1000).toFixed(1)} km`, "rgb(120,255,150)", [cx, m.y + 10]);
     this.drawRadarScope(ctx, [cx, cy], plane, target, game, r);
+    if (game && game.mapOverlay) this.drawMapOverlay(ctx, { x: m.x + 3, y: m.y + 18, w: m.w - 6, h: m.h - 22 }, plane, game);
+  }
+
+  drawMapOverlay(ctx, rect, plane, game) {
+    ctx.save();
+    ctx.globalAlpha = 0.78;
+    ctx.fillStyle = 'rgb(10,25,18)';
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.strokeStyle = 'rgba(120,255,150,0.6)';
+    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    this._drawMapContent(ctx, rect, plane, game, plane.x, plane.z, this.radarRange * 1.2, false);
+    ctx.restore();
+  }
+
+  drawFullMap(ctx, plane, game) {
+    const w = C.WIDTH, h = C.HEIGHT;
+    ctx.save();
+    ctx.fillStyle = 'rgba(6,18,12,0.94)';
+    ctx.fillRect(0, 0, w, h);
+    const rect = { x: 30, y: 40, w: w - 60, h: h - 90 };
+    ctx.strokeStyle = 'rgba(120,255,150,0.6)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    const zoom = game.mapZoom || 1;
+    const range = 4000 * zoom;
+    const cxp = game.mapPanX != null ? game.mapPanX : plane.x;
+    const czp = game.mapPanZ != null ? game.mapPanZ : plane.z;
+    this._drawMapContent(ctx, rect, plane, game, cxp, czp, range, true);
+    ctx.fillStyle = 'rgb(160,255,170)';
+    ctx.font = '14px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('MAPA (Shift+M cerrar)  +/- zoom  Flechas/WASD mover  M overlay radar', 30, 24);
+    ctx.textAlign = 'right';
+    ctx.fillText(`Zoom ${(1/zoom).toFixed(2)}x  Centro ${Math.round(cxp)},${Math.round(czp)}`, w - 30, 24);
+    ctx.restore();
+  }
+
+  _getMapImage(game, centerX, centerZ, range, w, h, detailed=false) {
+    const q = detailed ? 200 : 500;
+    const key = `${Math.round(centerX/q)}:${Math.round(centerZ/q)}:${Math.round(range/200)}:${w}:${h}:${game.world && game.world.mission}`;
+    if (this._mapCache && this._mapCache.key === key) return this._mapCache.canvas;
+    const sw = 220, sh = Math.max(120, Math.round(sw * (h / Math.max(1, w))));
+    const c = document.createElement('canvas');
+    c.width = sw; c.height = sh;
+    const g = c.getContext('2d');
+    const img = g.createImageData(sw, sh);
+    const data = img.data;
+    for (let py = 0; py < sh; py++) {
+      for (let px = 0; px < sw; px++) {
+        const wx = centerX + ((px / sw) - 0.5) * range * 2;
+        const wz = centerZ + (0.5 - (py / sh)) * range * 2;
+        const hh = game.world.height(wx, wz);
+        const kind = game.world.kindAt(wx, wz);
+        let r, gc, b;
+        if (kind === 'water') { r = 28; gc = 88; b = 155; const d = clamp(-hh / 30, 0, 1); r += 0; gc += (1-d)*25; b += (1-d)*20; }
+        else if (kind === 'sand' || kind === 'beach') { r = 214; gc = 198; b = 145; }
+        else if (kind === 'forest' || kind === 'jungle') { r = 48; gc = 100; b = 52; }
+        else if (kind === 'rock' || kind === 'mountain') { r = 120; gc = 110; b = 100; }
+        else { r = 78; gc = 138; b = 68; }
+        const shade = clamp(0.72 + hh / 420, 0.55, 1.35);
+        r = clamp(r * shade, 0, 255); gc = clamp(gc * shade, 0, 255); b = clamp(b * shade, 0, 255);
+        const i = (py * sw + px) * 4;
+        data[i] = r; data[i+1] = gc; data[i+2] = b; data[i+3] = 235;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    // contour lines
+    const levels = 8;
+    const maxH = 400;
+    for (let li = 1; li <= levels; li++) {
+      const level = (li / levels) * maxH;
+      g.strokeStyle = (li % 2 === 0) ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.14)';
+      g.lineWidth = (li % 2 === 0) ? 1 : 0.6;
+      g.beginPath();
+      // marching-ish dots/segments
+      const gx = 72, gy = 52;
+      for (let y = 0; y < gy; y++) {
+        for (let x = 0; x < gx; x++) {
+          const wx = centerX + ((x / gx) - 0.5) * range * 2;
+          const wz = centerZ + (0.5 - (y / gy)) * range * 2;
+          const wx2 = centerX + (((x+1) / gx) - 0.5) * range * 2;
+          const wz2 = centerZ + (0.5 - ((y+1) / gy)) * range * 2;
+          const a = game.world.height(wx, wz);
+          const b = game.world.height(wx2, wz);
+          const d = game.world.height(wx, wz2);
+          if ((a < level) !== (b < level)) {
+            const t = (level - a) / ((b - a) || 1);
+            const sxp = ((x + t) / gx) * sw;
+            const syp = (y / gy) * sh;
+            g.moveTo(sxp, syp); g.lineTo(sxp, syp + (sh/gy));
+          }
+          if ((a < level) !== (d < level)) {
+            const t = (level - a) / ((d - a) || 1);
+            const sxp = (x / gx) * sw;
+            const syp = ((y + t) / gy) * sh;
+            g.moveTo(sxp, syp); g.lineTo(sxp + (sw/gx), syp);
+          }
+        }
+      }
+      g.stroke();
+      if (li % 2 === 0) {
+        g.fillStyle = 'rgba(255,255,255,0.45)';
+        g.font = '8px monospace';
+        g.fillText(String(Math.round(level)) + 'm', 4, (1 - (level / maxH) * 0.9) * sh - 2);
+      }
+    }
+    this._mapCache = { key, canvas: c, sw, sh };
+    return c;
+  }
+
+  _drawMapContent(ctx, rect, plane, game, centerX, centerZ, range, detailed) {
+    const cx = rect.x + rect.w / 2;
+    const cy = rect.y + rect.h / 2;
+    const scale = Math.min(rect.w, rect.h) / (range * 2);
+    const toX = (x) => cx + (x - centerX) * scale;
+    const toY = (z) => cy - (z - centerZ) * scale;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(rect.x, rect.y, rect.w, rect.h); ctx.clip();
+    // satellite/terrain background + contours
+    try {
+      const terrain = this._getMapImage(game, centerX, centerZ, range, rect.w, rect.h, detailed);
+      ctx.drawImage(terrain, rect.x, rect.y, rect.w, rect.h);
+    } catch (_) {
+      ctx.fillStyle = 'rgba(20,50,30,0.9)'; ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    }
+    // grid
+    ctx.strokeStyle = 'rgba(80,140,90,0.25)';
+    ctx.lineWidth = 1;
+    const step = range > 6000 ? 2000 : range > 2500 ? 1000 : 500;
+    const startX = Math.floor((centerX - range) / step) * step;
+    const startZ = Math.floor((centerZ - range) / step) * step;
+    for (let x = startX; x <= centerX + range; x += step) { ctx.beginPath(); ctx.moveTo(toX(x), rect.y); ctx.lineTo(toX(x), rect.y + rect.h); ctx.stroke(); }
+    for (let z = startZ; z <= centerZ + range; z += step) { ctx.beginPath(); ctx.moveTo(rect.x, toY(z)); ctx.lineTo(rect.x + rect.w, toY(z)); ctx.stroke(); }
+    // runway
+    const rw = game.world && game.world.runway;
+    if (rw) {
+      ctx.fillStyle = 'rgba(220,220,220,0.7)';
+      ctx.fillRect(toX(rw.x - rw.width/2), toY(rw.z + rw.length/2), rw.width*scale, Math.max(2, rw.length*scale));
+      if (detailed) { ctx.fillStyle = '#ddd'; ctx.font = '11px monospace'; ctx.textAlign='left'; ctx.fillText('PISTA', toX(rw.x)+4, toY(rw.z)); }
+    }
+    // helipad
+    const hp = game.world && game.world.helipad;
+    if (hp) {
+      ctx.strokeStyle = '#7dff9a'; ctx.beginPath(); ctx.arc(toX(hp.x), toY(hp.z), Math.max(3, hp.radius*scale), 0, Math.PI*2); ctx.stroke();
+      if (detailed) { ctx.fillStyle = '#7dff9a'; ctx.font='11px monospace'; ctx.textAlign='left'; ctx.fillText('HELIPUERTO', toX(hp.x)+4, toY(hp.z)-4); }
+    }
+    // targets
+    for (const t of (game.world && game.world.targets ? game.world.targets : [])) {
+      if (!t.alive) continue;
+      const x = toX(t.x), y = toY(t.z);
+      if (x < rect.x-10 || x > rect.x+rect.w+10 || y < rect.y-10 || y > rect.y+rect.h+10) continue;
+      const isLocked = game.locked === t;
+      ctx.fillStyle = isLocked ? 'rgb(255,240,90)' : (isDefense(t.kind) ? 'rgb(255,120,90)' : 'rgb(90,255,140)');
+      ctx.beginPath(); ctx.arc(x, y, isLocked ? 4 : 3, 0, Math.PI*2); ctx.fill();
+      if (detailed) {
+        ctx.fillStyle = isLocked ? 'rgb(255,240,120)' : 'rgb(190,255,200)';
+        ctx.font = '10px monospace';
+        ctx.textAlign = 'left';
+        const d = Math.hypot(t.x - plane.x, (plane.y||0) - (t.y||0), t.z - plane.z);
+        ctx.fillText(`${t.name} ${(d/1000).toFixed(1)}km`, x + 5, y - 4);
+      }
+    }
+    // player
+    const px = toX(plane.x), py = toY(plane.z);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(-plane.yaw);
+    ctx.fillStyle = 'rgb(120,220,255)';
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5, 7); ctx.lineTo(0, 4); ctx.lineTo(-5, 7); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    if (detailed) {
+      ctx.fillStyle = 'rgb(120,220,255)'; ctx.font='11px monospace'; ctx.textAlign='left';
+      ctx.fillText('TÚ', px + 8, py + 4);
+      // distance line from center/player to cursor center point
+      const cd = Math.hypot(centerX - plane.x, centerZ - plane.z);
+      if (cd > 10) {
+        ctx.strokeStyle = 'rgba(255,255,120,0.5)'; ctx.setLineDash([4,4]);
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(toX(centerX), toY(centerZ)); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255,255,120,0.9)'; ctx.fillText(`${(cd/1000).toFixed(2)} km`, (px+toX(centerX))/2 + 4, (py+toY(centerZ))/2 - 4);
+      }
+    }
+    // scale bar
+    const barM = step;
+    const barW = barM * scale;
+    const bx = rect.x + 10, by = rect.y + rect.h - 10;
+    ctx.strokeStyle = 'rgba(180,255,190,0.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + barW, by); ctx.stroke();
+    ctx.fillStyle = 'rgba(180,255,190,0.8)'; ctx.font='10px monospace'; ctx.textAlign='left';
+    ctx.fillText(`${barM}m`, bx, by - 4);
+    ctx.restore();
   }
 
   drawRadarScope(ctx, center, plane, locked, game, radius = null) {
@@ -787,6 +978,12 @@ class Instruments {
       drawLine(ctx, color, [x - s * 0.8, y - s * 0.45], [x - s * 0.8, y + s * 0.55], 1.5);
       drawLine(ctx, color, [x + s * 0.8, y - s * 0.45], [x + s * 0.8, y + s * 0.55], 1.5);
       ctx.beginPath(); ctx.ellipse(x, y + s * 0.55, s * 0.8, s * 0.25, 0, 0, Math.PI); ctx.stroke();
+    } else if (k === "ship") {
+      // Ship: hull + bridge + mast
+      strokePoly(ctx, color, [[x - s, y + s * 0.1], [x + s * 0.9, y + s * 0.1], [x + s * 1.1, y - s * 0.2], [x - s * 0.8, y - s * 0.2]], 1.5, true);
+      drawLine(ctx, color, [x - s * 1.1, y + s * 0.2], [x + s * 1.2, y + s * 0.2], 1); // waterline
+      strokePoly(ctx, color, [[x - s * 0.3, y - s * 0.2], [x + s * 0.3, y - s * 0.2], [x + s * 0.2, y - s * 0.7], [x - s * 0.2, y - s * 0.7]], 1.5, true);
+      drawLine(ctx, color, [x + s * 0.05, y - s * 0.7], [x + s * 0.05, y - s * 1.05], 1.5); // mast
     } else {
       strokePoly(ctx, color, [[x - s * 0.7, y - s * 0.7], [x + s * 0.7, y - s * 0.7], [x + s * 0.7, y + s * 0.7], [x - s * 0.7, y + s * 0.7]], 1.5, true);
       drawLine(ctx, color, [x - s * 0.7, y - s * 0.7], [x + s * 0.7, y + s * 0.7], 1);

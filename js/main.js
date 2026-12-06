@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { View3D } from './view3d.js';
 import { Menus } from './ui.js';
 
+window.FREEWING_3D = true;
+
 const canvas = document.getElementById('game');
 const hudCanvas = document.getElementById('hud');
 const crtOverlay = document.getElementById('crt');
@@ -137,8 +139,15 @@ function run() {
     if (e.repeat) return;
     if (numpadLookMap[e.code]) { latchedLook = numpadLookMap[e.code]; return; }
     if (e.code === 'Numpad0') { latchedLook = null; return; }
-    if (e.code === 'Escape') game.ui.openPause();
-    else game.handleKey(e.code, e);
+    if (e.code === 'KeyM') {
+      game.mapOverlay = !game.mapOverlay;
+      return;
+    }
+    if (e.code === 'Escape') {
+      game.ui.openPause();
+      return;
+    }
+    game.handleKey(e.code, e);
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => keys.clear());
@@ -156,6 +165,8 @@ function run() {
     try {
       // Numpad look-around (latched): 1-9 fija vista, 0 vuelve a vista normal
       game.lookAround = latchedLook;
+
+
 
       let axial = key("KeyD") - key("KeyA");
       let speedIn = 0;

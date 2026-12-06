@@ -162,6 +162,25 @@ class Scenario {
       out.push(new Target("flare", x + 40, ground(x + 40, z + 30), z + 30, 1.4, 42, [150, 150, 150]));
       return out.slice(0, count);
     }
+    if (kind === "ship") {
+      const out = [];
+      for (let k = 0; k < count; k++) {
+        const ox = rng.uniform(-80, 80), oz = rng.uniform(-80, 80);
+        const px = x + (k > 0 ? ox : 0), pz = z + (k > 0 ? oz : 0);
+        const alongX = rng.random() < 0.5;
+        const t = new Target("ship", px, 0, pz, 8.0, 8.5, rng.choice([[110,120,130],[90,100,110],[130,120,100]]), alongX);
+        // slow patrol
+        const travel = 120 + rng.uniform(0, 120);
+        const ax = alongX ? 1 : 0, az = alongX ? 0 : 1;
+        t.route = [[px - ax * travel, pz - az * travel], [px + ax * travel, pz + az * travel]];
+        t.routeIndex = rng.random() < 0.5 ? 0 : 1;
+        t.moveSpeed = 5 + rng.uniform(0, 3);
+        const [tx0, tz0] = t.route[t.routeIndex];
+        t.aimYaw = Math.atan2(tx0 - px, tz0 - pz);
+        out.push(t);
+      }
+      return out;
+    }
     throw new Error(kind);
   }
 
@@ -362,4 +381,74 @@ class Canyon extends Scenario {
   }
 }
 
-const SCENARIOS = [new Green(), new Desert(), new Canyon()];
+class Pacific extends Scenario {
+  constructor() {
+    super();
+    this.key = "pacific";
+    this.name = "Islas Pacífico";
+    this.description = "Archipiélago tropical. Hunde barcos y destruye posiciones en las islas.";
+    this.groups = [["ship", 3, "water"], ["ship", 2, "water"], ["depot", 1, "island"], ["radar", 1, "island"], ["ship", 2, "water"]];
+    this.defenses = [["aaa", "island"], ["sam", "island"], ["aaa", "island"], ["aaa", "island"], ["sam", "island"], ["aaa", "guard"]];
+    this.tile = 80;
+    this.viewTiles = 18;
+    this.fogStart = 420;
+    this.startAltitude = 260;
+    this.cloudBase = 320;
+    this.skyTop = [70, 140, 225];
+    this.haze = [185, 215, 235];
+    this.mountain = [80, 120, 110];
+    this.mountainScale = 0.4;
+    this.water = [45, 120, 185];
+    this.SANDS = [[236, 224, 180], [228, 214, 165], [220, 206, 156]];
+    this.JUNGLE = [[45, 110, 55], [35, 95, 45], [60, 125, 60]];
+  }
+
+  island(x, z) {
+    const n = noise(x / 520, z / 520, 71) * 0.7 + noise(x / 180, z / 180, 72) * 0.3;
+    return n; // > ~0.60 land
+  }
+
+  runwayOk(x, z) {
+    return this.island(x, z) > 0.64; // on islands
+  }
+
+  spotOk(world, x, z, where) {
+    if (where === "water") return world.kindAt(x, z) === "water" && world.slope(x, z) < 0.12;
+    if (where === "island") return world.kindAt(x, z) !== "water" && world.slope(x, z) < 0.2;
+    if (where === "guard") return world.kindAt(x, z) !== "water" && world.slope(x, z) < 0.2;
+    return world.kindAt(x, z) !== "water" && world.slope(x, z) < 0.2;
+  }
+
+  height(x, z) {
+    const n = this.island(x, z);
+    const land = smoothstep(0.60, 0.72, n);
+    return land * (18 + 55 * noise(x / 260, z / 260, 73) + 12 * noise(x / 80, z / 80, 74));
+  }
+
+  style(i, j, heights, rng) {
+    const x = (i + 0.5) * this.tile, z = (j + 0.5) * this.tile;
+    const n = this.island(x, z);
+    if (n < 0.60) return ["water", shade(this.water, rng.uniform(0.96, 1.04))];
+    if (n < 0.64) return ["sand", shade(rng.choice(this.SANDS), rng.uniform(0.96, 1.04))];
+    return ["jungle", shade(rng.choice(this.JUNGLE), rng.uniform(0.94, 1.06))];
+  }
+
+  decorate(i, j, kind, rng, ground) {
+    const objects = [];
+    if (kind === "jungle") {
+      const n = rng.randint(3, 7);
+      for (let k = 0; k < n; k++) objects.push(this.tree(rng, this.spot(i, j, rng), ground, this.JUNGLE, 0.5));
+      if (rng.random() < 0.03) {
+        const [x, z] = this.spot(i, j, rng, 20);
+        objects.push(new House(x, ground(x, z), z, rng.uniform(5, 9), rng.uniform(4, 6), rng.uniform(3.5, 5.5),
+          rng.uniform(2, 3.5), [225, 215, 190], [140, 90, 60], rng.random() < 0.5));
+      }
+    } else if (kind === "sand" && rng.random() < 0.25) {
+      objects.push(this.tree(rng, this.spot(i, j, rng), ground, [[60, 130, 60]], 0.0));
+    }
+    if (rng.random() < 0.01) objects.push(this.cloud(rng, (i + 0.5) * this.tile, (j + 0.5) * this.tile));
+    return objects;
+  }
+}
+
+const SCENARIOS = [new Green(), new Desert(), new Canyon(), new Pacific()];

@@ -93,11 +93,20 @@ class Plane {
     const pitchReturn = assist ? 0.8 : 1.8;
     const bankReturn = assist ? 0.9 : 2.0;
     if (Math.abs(pitchIn) > 0.01) this.pitch = clamp(this.pitch + pitchIn * H.CYCLIC_PITCH * dt, -rad(35), rad(35));
-    else if (SETTINGS.autoLevel) this.pitch -= this.pitch * pitchReturn * dt;
+    else if (SETTINGS.autoLevel) {
+      // Auto-trim: al avanzar inclina morro 5°, al retroceder eleva 5°
+      const maxFwdRef = 280 / 3.6;
+      const moveDir = clamp((this.speedCmd || 0) / maxFwdRef, -1, 1);
+      const trimPitch = -rad(5) * moveDir;
+      this.pitch += (trimPitch - this.pitch) * pitchReturn * dt;
+    }
     if (Math.abs(rollIn) > 0.01) {
       this.bank = clamp(this.bank + rollIn * H.CYCLIC_ROLL * dt, -maxBank, maxBank);
     } else if (SETTINGS.autoLevel) this.bank -= this.bank * bankReturn * dt;
-    if (!this.onGround) this.yaw = mod(this.yaw + Math.sin(this.bank) * H.YAW_RATE * 0.55 * dt, TAU);
+    // At low speed: bank gives lateral strafe, not turn. At speed: bank turns.
+    const speedNow = Math.hypot(this._hvx || 0, this._hvz || 0);
+    const turnFactor = clamp(speedNow / 25, 0, 1);
+    if (!this.onGround) this.yaw = mod(this.yaw + Math.sin(this.bank) * H.YAW_RATE * 0.55 * dt * turnFactor, TAU);
     this.axis = 0;
     this.roll = this.bank;
 
@@ -131,11 +140,16 @@ class Plane {
     const targetSpeed = clamp(this.speedCmd + pitchFwd, maxRev, maxFwd);
     const targetHx = Math.sin(this.yaw) * targetSpeed;
     const targetHz = Math.cos(this.yaw) * targetSpeed;
+    // Lateral strafe from cyclic roll (hover/low speed => sideways displacement)
+    const strafeFactor = 1 - turnFactor * 0.45;
+    const strafeSpeed = Math.sin(this.bank) * H.MAX_SPEED * 0.20 * strafeFactor;
+    const targetX = targetHx + Math.cos(this.yaw) * strafeSpeed;
+    const targetZ = targetHz - Math.sin(this.yaw) * strafeSpeed;
     if (!this._hvx) this._hvx = 0;
     if (!this._hvz) this._hvz = 0;
     const follow = 1 - Math.exp(-3.5 * dt);
-    this._hvx += (targetHx - this._hvx) * follow;
-    this._hvz += (targetHz - this._hvz) * follow;
+    this._hvx += (targetX - this._hvx) * follow;
+    this._hvz += (targetZ - this._hvz) * follow;
     this.speed = Math.hypot(this._hvx, this._hvz, 0);
 
     this.x += this._hvx * dt;

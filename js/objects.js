@@ -84,6 +84,7 @@ const TARGET_SPECS = {
   depot: [8, 80, "depósito de combustible"],
   aaa: [12, 250, "antiaéreo"],
   sam: [10, 300, "lanzador SAM"],
+  ship: [20, 220, "barco"],
 };
 
 const DEFENSES = ["aaa", "sam"];
@@ -142,7 +143,7 @@ class Target {
       this.z += (dz / dist) * step;
       this.aimYaw = Math.atan2(dx, dz);
     }
-    this.y = world.height(this.x, this.z);
+    this.y = this.kind === 'ship' ? 0 : world.height(this.x, this.z);
   }
 
   /** Apply damage. Returns true if this destroyed the target. */

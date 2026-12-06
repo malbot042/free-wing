@@ -1032,6 +1032,20 @@ export class View3D {
         add(new THREE.BoxGeometry(1.2, 0.7, 0.15), mat([200, 204, 208]), -r * 0.5, 4.0, -r * 0.8, 0.2, 0, 0);
         break;
       }
+      case 'ship': {
+        // Ship: hull, deck, bridge, mast
+        const hull = mat(t.color);
+        const deck = mat([140, 130, 110]);
+        add(new THREE.BoxGeometry(r * 4.2, 2.2, r * 1.4), hull, 0, 0.8, 0);
+        add(new THREE.BoxGeometry(r * 3.8, 0.4, r * 1.2), deck, 0, 2.0, 0);
+        add(new THREE.BoxGeometry(r * 1.2, 1.8, r * 0.8), mat([160, 160, 155]), -r * 0.4, 2.9, 0);
+        add(new THREE.BoxGeometry(r * 0.7, 0.8, r * 0.5), mat([120, 150, 170]), -r * 0.4, 4.0, 0); // bridge windows
+        add(new THREE.CylinderGeometry(0.25, 0.35, 5.5, 6), metal, r * 1.1, 4.2, 0);
+        add(new THREE.CylinderGeometry(0.18, 0.18, 2.2, 6), dark, r * 0.3, 3.0, r * 0.35);
+        // bow
+        add(new THREE.BoxGeometry(r * 0.8, 1.6, r * 1.0), hull, r * 2.2, 0.9, 0);
+        break;
+      }
       case 'vehicle': {
         // Tank: hull, tracks, turret, barrel
         const bodyColor = mat(t.color);
