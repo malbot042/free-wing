@@ -130,11 +130,29 @@ class Target {
   }
 
   /** Move along a patrol route (ground vehicles / air bandits). */
-  updateMove(dt, world) {
+  updateMove(dt, world, player = null) {
     if (!this.alive || this.moveSpeed <= 0) return;
     if (this.kind === 'bandit' || this.kind === 'mig21' || this.kind === 'mig29' || this.kind === 'su27') {
-      // simple air patrol / dogfight orbit
-      if (!this.route || this.route.length < 2) {
+      // simple air combat AI: pursue player when known, else orbit
+      const hasPlayer = player && isFinite(player.x);
+      if (hasPlayer) {
+        const dx = player.x - this.x, dy = (player.y - this.y), dz = player.z - this.z;
+        const dist = Math.hypot(dx, dy, dz) || 1;
+        const desiredYaw = Math.atan2(dx, dz);
+        let dyaw = mod(desiredYaw - (this.aimYaw || 0) + Math.PI, TAU) - Math.PI;
+        const maxTurn = (this.kind === 'mig21' ? 1.0 : this.kind === 'su27' ? 0.75 : 0.9) * dt;
+        this.aimYaw = (this.aimYaw || 0) + clamp(dyaw, -maxTurn, maxTurn);
+        // keep some distance; don't ram
+        const desiredDist = 450;
+        const speedMul = dist < desiredDist ? 0.85 : 1.0;
+        const spd = (this.moveSpeed || 150) * speedMul;
+        this.x += Math.sin(this.aimYaw) * spd * dt;
+        this.z += Math.cos(this.aimYaw) * spd * dt;
+        const targetY = clamp(player.y + 30 + (this._angle||0)*0, 180, 5000);
+        this.y += clamp(targetY - this.y, -55 * dt, 55 * dt);
+        this._aiDist = dist;
+        this._aiDyaw = dyaw;
+      } else {
         this._angle = (this._angle || 0) + (this.moveSpeed / Math.max(200, this.routeRadius || 800)) * dt;
         const r = this.routeRadius || 800;
         const cx = this.routeCenter ? this.routeCenter[0] : this.x;
@@ -143,19 +161,6 @@ class Target {
         this.z = cz + Math.sin(this._angle) * r;
         this.aimYaw = Math.atan2(-Math.sin(this._angle), Math.cos(this._angle));
         this.y = this.baseAlt || 450;
-      } else {
-        const wp = this.route[this.routeIndex];
-        const tx = wp[0], tz = wp[1], ty = (wp[2] ?? this.baseAlt ?? 450);
-        const dx = tx - this.x, dz = tz - this.z, dy = ty - this.y;
-        const dist = Math.hypot(dx, dy, dz);
-        const step = this.moveSpeed * dt;
-        if (dist <= step || dist < 1) {
-          this.x = tx; this.y = ty; this.z = tz;
-          this.routeIndex = (this.routeIndex + 1) % this.route.length;
-        } else {
-          this.x += (dx / dist) * step; this.y += (dy / dist) * step; this.z += (dz / dist) * step;
-          this.aimYaw = Math.atan2(dx, dz);
-        }
       }
       return;
     }
