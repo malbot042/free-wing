@@ -157,8 +157,12 @@ const GRAVITY = 9.81;
 
 
 const VEHICLE_SPECS = {
-  a10:    { name: 'A-10 Thunderbolt II', type: 'attack',  maxSpeed: 200, minSpeed: 45, stallSpeed: 58, takeoffSpeed: 64, engineFull: 190, engineIdle: 55, startSpeed: 136, startThrottle: 0.6, throttleRate: 0.4, rollRate: 1.5, pitchRate: 0.65, turnGain: 2.0, wingspan: 17.5, gunRounds: 1150, missiles: 6, bombs: 6, rockets: 38, flares: 30 },
-  apache: { name: 'AH-64 Apache',       type: 'heli',    maxSpeed: 77.8, minSpeed: 0,  stallSpeed: 0,  takeoffSpeed: 0,  engineFull: 77.8, engineIdle: 0, startSpeed: 0, startThrottle: 0.55, throttleRate: 0.4, rollRate: 1.2, pitchRate: 0.7, turnGain: 1.0, wingspan: 14.6, gunRounds: 600, missiles: 8, bombs: 0, rockets: 38, flares: 30 },
-  f14:    { name: 'F-14 Tomcat',         type: 'fighter', maxSpeed: 340, minSpeed: 70, stallSpeed: 85, takeoffSpeed: 90, engineFull: 320, engineIdle: 85, startSpeed: 180, startThrottle: 0.65, throttleRate: 0.5, rollRate: 2.2, pitchRate: 0.85, turnGain: 2.6, wingspan: 19.5, gunRounds: 675, missiles: 8, bombs: 0, rockets: 0, flares: 60 },
-  f18:    { name: 'F/A-18 Hornet',       type: 'fighter', maxSpeed: 320, minSpeed: 68, stallSpeed: 82, takeoffSpeed: 88, engineFull: 305, engineIdle: 82, startSpeed: 170, startThrottle: 0.65, throttleRate: 0.55, rollRate: 2.4, pitchRate: 0.9, turnGain: 2.8, wingspan: 12.3, gunRounds: 570, missiles: 8, bombs: 0, rockets: 0, flares: 60 },
+  // A-10: ataque a tierra lento y resistente. GAU-8 + AGM-65 + Mk-82 + Hydra.
+  a10:    { name: 'A-10 Thunderbolt II', type: 'attack',  maxSpeed: 200, minSpeed: 45, stallSpeed: 58, takeoffSpeed: 64, engineFull: 190, engineIdle: 55, startSpeed: 136, startThrottle: 0.6,  throttleRate: 0.4,  rollRate: 1.5, pitchRate: 0.65, turnGain: 2.0, wingspan: 17.5, gunRounds: 1170, missiles: 6, bombs: 6, rockets: 38, flares: 30 },
+  // AH-64: helicóptero de ataque. M230 + Hellfire + Hydra.
+  apache: { name: 'AH-64 Apache',       type: 'heli',    maxSpeed: 78,  minSpeed: 0,  stallSpeed: 0,  takeoffSpeed: 0,  engineFull: 78,  engineIdle: 0,  startSpeed: 0,   startThrottle: 0.55, throttleRate: 0.4,  rollRate: 1.2, pitchRate: 0.7,  turnGain: 1.0, wingspan: 14.6, gunRounds: 1200, missiles: 8, bombs: 0, rockets: 38, flares: 60 },
+  // F-14: interceptor naval (dogfight). M61 Vulcan + AIM-54/7/9, sin carga aire-tierra.
+  f14:    { name: 'F-14 Tomcat',         type: 'fighter', maxSpeed: 420, minSpeed: 75, stallSpeed: 90, takeoffSpeed: 95, engineFull: 395, engineIdle: 90, startSpeed: 200, startThrottle: 0.65, throttleRate: 0.55, rollRate: 2.4, pitchRate: 0.9,  turnGain: 2.8, wingspan: 19.5, gunRounds: 675,  missiles: 6, bombs: 0, rockets: 0, flares: 120 },
+  // F/A-18: caza polivalente (dogfight). M61 Vulcan + AIM-9/120, carga ligera.
+  f18:    { name: 'F/A-18 Hornet',       type: 'fighter', maxSpeed: 360, minSpeed: 68, stallSpeed: 82, takeoffSpeed: 88, engineFull: 340, engineIdle: 85, startSpeed: 185, startThrottle: 0.65, throttleRate: 0.58, rollRate: 2.6, pitchRate: 0.95, turnGain: 3.0, wingspan: 12.3, gunRounds: 578,  missiles: 8, bombs: 0, rockets: 0, flares: 90 },
 };
