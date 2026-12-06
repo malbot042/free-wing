@@ -1036,21 +1036,22 @@ class Instruments {
     const status = alive ? "ACTIVO" : "DESTRUIDO";
     const statusCol = alive ? (isDefense(target.kind) ? amber : green) : red;
 
-    this.drawTargetIcon(ctx, target, cx, m.y + 34, Math.min(14, m.h * 0.14), statusCol);
     // miniatura de avión objetivo
     if (['bandit','f16','mirage','typhoon'].includes(target.kind)) {
-      const ax = m.x + m.w - 22, ay = m.y + 32;
+      const ax = cx, ay = m.y + 38;
       ctx.save();
-      ctx.strokeStyle = statusCol; ctx.lineWidth = 1.2;
+      ctx.strokeStyle = statusCol; ctx.lineWidth = 1.4;
       // fuselaje
-      ctx.beginPath(); ctx.moveTo(ax, ay - 9); ctx.lineTo(ax + 2, ay - 4); ctx.lineTo(ax + 2, ay + 6); ctx.lineTo(ax - 2, ay + 6); ctx.lineTo(ax - 2, ay - 4); ctx.closePath(); ctx.stroke();
-      // alas (swept fighter)
-      ctx.beginPath(); ctx.moveTo(ax - 8, ay + 1); ctx.lineTo(ax - 2, ay - 1); ctx.lineTo(ax + 2, ay - 1); ctx.lineTo(ax + 8, ay + 1); ctx.lineTo(ax + 6, ay + 3); ctx.lineTo(ax + 2, ay + 2); ctx.lineTo(ax - 2, ay + 2); ctx.lineTo(ax - 6, ay + 3); ctx.closePath(); ctx.stroke();
-      // cola
-      ctx.beginPath(); ctx.moveTo(ax - 4, ay + 6); ctx.lineTo(ax + 4, ay + 6); ctx.lineTo(ax + 3, ay + 8); ctx.lineTo(ax - 3, ay + 8); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax, ay - 12); ctx.lineTo(ax + 3, ay - 5); ctx.lineTo(ax + 3, ay + 7); ctx.lineTo(ax - 3, ay + 7); ctx.lineTo(ax - 3, ay - 5); ctx.closePath(); ctx.stroke();
+      // alas
+      ctx.beginPath(); ctx.moveTo(ax - 12, ay + 1); ctx.lineTo(ax - 3, ay - 2); ctx.lineTo(ax + 3, ay - 2); ctx.lineTo(ax + 12, ay + 1); ctx.lineTo(ax + 8, ay + 4); ctx.lineTo(ax + 3, ay + 2); ctx.lineTo(ax - 3, ay + 2); ctx.lineTo(ax - 8, ay + 4); ctx.closePath(); ctx.stroke();
+      // estabilizador
+      ctx.beginPath(); ctx.moveTo(ax - 5, ay + 7); ctx.lineTo(ax + 5, ay + 7); ctx.lineTo(ax + 4, ay + 10); ctx.lineTo(ax - 4, ay + 10); ctx.closePath(); ctx.stroke();
       // deriva
-      ctx.beginPath(); ctx.moveTo(ax, ay + 4); ctx.lineTo(ax, ay + 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax, ay + 4); ctx.lineTo(ax, ay + 9); ctx.stroke();
       ctx.restore();
+    } else {
+      this.drawTargetIcon(ctx, target, cx, m.y + 34, Math.min(14, m.h * 0.14), statusCol);
     }
     const name = (target.name || target.kind || "OBJETIVO").toUpperCase();
     centeredText(ctx, this.fontMfd, name.length > 14 ? name.slice(0, 14) : name, green, [cx, m.y + 56]);
