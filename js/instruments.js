@@ -254,6 +254,38 @@ class Instruments {
     const motValue = isApache ? clamp(Math.abs(plane.speedCmd || 0) / ((C.APACHE && C.APACHE.MAX_SPEED) || 1), 0, 1) : plane.throttle;
     const motColor = (!isApache && plane.throttle > 0.9) ? I_AMBER : I_GREEN;
     this.drawBar(ctx, this.throttleRect, motValue, motColor);
+    // Marcas en barra MOTOR: velocidad (VS/TO/M1) y altitud
+    {
+      const b = this.throttleRect;
+      const spec = this._spec;
+      const maxSpd = (spec && spec.maxSpeed) || C.MAX_SPEED;
+      const stallK = ((spec ? (spec.stallSpeed||0) : C.STALL_SPEED) * 3.6);
+      const toK = ((spec ? (spec.takeoffSpeed||0) : C.TAKEOFF_SPEED) * 3.6);
+      const maxK = maxSpd * 3.6;
+      const markV = (kmh, color, label) => {
+        if (kmh <= 0 || kmh > maxK) return;
+        const frac = clamp(kmh / maxK, 0, 1);
+        const yy = b.y + b.h - frac * b.h;
+        ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(b.x - 3, yy); ctx.lineTo(b.x + b.w + 3, yy); ctx.stroke();
+        ctx.fillStyle = color; ctx.font = '9px monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillText(label, b.x - 4, yy);
+      };
+      markV(stallK, 'rgb(255,180,80)', 'VS');
+      markV(toK, 'rgb(120,220,255)', 'TO');
+      markV(1235, 'rgb(255,255,120)', 'M1');
+      markV(1482, 'rgb(255,140,255)', 'M1.2');
+      // indicador velocidad actual (marca derecha)
+      const spdFrac = clamp((plane.speed * 3.6) / Math.max(1, maxK), 0, 1);
+      const sy = b.y + b.h - spdFrac * b.h;
+      ctx.fillStyle = 'rgb(255,255,255)';
+      ctx.beginPath(); ctx.moveTo(b.x + b.w + 4, sy); ctx.lineTo(b.x + b.w + 9, sy - 3); ctx.lineTo(b.x + b.w + 9, sy + 3); ctx.closePath(); ctx.fill();
+      // marca altitud (línea fina azul a la derecha, escala 0-12000m)
+      const altFrac = clamp(Math.max(0, plane.y - C.GROUND_CLEARANCE) / 12000, 0, 1);
+      const ay = b.y + b.h - altFrac * b.h;
+      ctx.strokeStyle = 'rgba(120,200,255,0.9)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(b.x + b.w + 1, ay); ctx.lineTo(b.x + b.w + 4, ay); ctx.stroke();
+    }
     // ROTOR (Apache collective / climb-descent). A-10 shows afterburner state.
     const rotValue = isApache ? plane.throttle : (plane.throttle > 0.9 ? 1 : 0);
     const rotColor = isApache ? "rgb(120,220,255)" : (plane.throttle > 0.9 ? "rgb(255,120,60)" : "rgb(55,70,75)");
