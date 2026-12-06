@@ -252,8 +252,10 @@ class Plane {
     if (!pitchIn && SETTINGS.autoLevel) {
       this.pitch -= this.pitch * 0.9 * dt;
     }
-    this.stalled = this.speed < ((spec&&spec.stallSpeed)||C.STALL_SPEED) && !this.onGround;
-    if (this.stalled) this.pitch -= 0.7 * dt; // nose drops when the wings stop lifting
+    const stallSpd = (spec&&spec.stallSpeed)||C.STALL_SPEED;
+    this.stalled = this.speed < stallSpd && !this.onGround;
+    // nose drops when stalled, but don't fight an intentional loop/pitch input
+    if (this.stalled && !pitchIn) this.pitch -= 0.7 * dt;
     if (this.onGround) {
       // The nose can't go below the runway, and only lifts once fast enough to take off
       const canTakeOff = this.speed >= ((spec&&spec.takeoffSpeed)||C.TAKEOFF_SPEED) && (this.gearDown || this.vehicleType === 'apache');
@@ -287,7 +289,8 @@ class Plane {
     this.yaw = mod(this.yaw, TAU);
 
     // Vertical speed: along the nose, minus height lost in steep turns and when too slow
-    const lift = clamp((this.speed - C.STALL_SPEED * 0.6) / (C.STALL_SPEED * 0.4), 0, 1);
+    const stallRef = (spec&&spec.stallSpeed)||C.STALL_SPEED;
+    const lift = clamp((this.speed - stallRef * 0.6) / Math.max(1, stallRef * 0.4), 0, 1);
     this.vy = this.speed * Math.sin(this.pitch) - (1 - Math.cos(this.bank)) * 9 - (1 - lift) * 12;
     const horizontal = this.speed * Math.cos(this.pitch);
     this.x += Math.sin(this.yaw) * horizontal * dt;
