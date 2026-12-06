@@ -249,10 +249,7 @@ class Instruments {
     centeredText(ctx, this.fontDial, rotLabel, rotLblColor, [mid(this.rotorRect), y]);
     const combWarn = plane.fuel < C.FUEL_LOW && !plane.onGround;
     const combColor = combWarn ? (Math.trunc((game && game.time || 0) * 2) % 2 === 0 ? I_RED : I_AMBER) : I_LABEL;
-    const burnRate = (0.35 + 0.65 * (plane.throttle || 0)) / (C.FUEL_MINUTES * 60);
-    const fuelSec = burnRate > 0 ? (plane.fuel / burnRate) : 0;
-    const fuelTxt = (typeof fmtTime === 'function') ? fmtTime(Math.max(0, fuelSec)) : '';
-    centeredText(ctx, this.fontDial, combWarn ? `COMB ${fuelTxt}` : `COMB ${fuelTxt}`, combColor, [mid(this.fuelRect), y]);
+    centeredText(ctx, this.fontDial, combWarn ? "COMB BAJO" : "COMB", combColor, [mid(this.fuelRect), y]);
     centeredText(ctx, this.fontDial, "INTEG", damaged ? I_RED : I_LABEL, [mid(this.healthRect), y]);
     this.drawInfo(ctx, plane, game);
     this.drawRadarPanel(ctx, plane, target, game);
@@ -629,10 +626,13 @@ class Instruments {
     else if (game.messageTime > 0 && game.message) alert = [amber, game.message.toUpperCase().slice(0, 28)];
 
     const fuelPct = Math.round((plane.fuel || 0) * 100);
+    const burnRate = (0.35 + 0.65 * (plane.throttle || 0)) / (C.FUEL_MINUTES * 60);
+    const fuelSec = burnRate > 0 ? (plane.fuel / burnRate) : 0;
+    const fuelTxt = (typeof fmtTime === 'function') ? fmtTime(Math.max(0, fuelSec)) : '0:00';
     const lines = [
       [white, `M${world.mission} OBJ ${done}/${total}  ${time}`],
-      [white, `PTS ${game.score} AV ${game.aircraft}  COMB ${fuelPct}%`],
-      [dim, rwLine],
+      [white, `COMB ${fuelPct}%  TIEMPO ~${fuelTxt}`],
+      [dim, `PTS ${game.score} AV ${game.aircraft}  ${rwLine}`],
       alert || (game.locked ? [amber, `BLANCO: ${game.locked.name}`] : [dim, `OBJ REST ${world.targetsLeft}/${total}`]),
     ];
     const lh = Math.max(11, Math.trunc((m.h - 24) / 4));
