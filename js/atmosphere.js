@@ -37,11 +37,11 @@ class Look {
       fogScale = 0.55;
       farScale = 0.75;
     } else if (timeOfDay === "día") {
-      // Clear day: vivid blue sky and better visibility, no ground fog
+      // Clear day: vivid blue sky and better visibility, gentle distant haze only
       sky = mix(sky, [45, 125, 235], 0.85);
-      haze = mix(haze, [160, 205, 250], 0.60);
-      fogScale = 10.0;
-      farScale = 1.6;
+      haze = mix(haze, [165, 210, 248], 0.55);
+      fogScale = 4.0;
+      farScale = 1.8;
     } else if (timeOfDay === "atardecer") {
       // Clear dusk: keep warm sunset but a bit clearer
       farScale = 1.2;
@@ -80,8 +80,8 @@ class Look {
   }
 
   get fogStart() {
-    // clear weather: push fog far away so ground stays visible from altitude
-    if (this.weather === 'despejado') return this.far * 0.92;
+    // clear weather: gentle distant haze, ground stays visible from altitude
+    if (this.weather === 'despejado') return this.far * 0.72;
     return Math.min(this.sc.fogStart * this.fogScale, this.far * 0.6);
   }
 
