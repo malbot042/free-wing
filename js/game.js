@@ -822,7 +822,9 @@ class Game {
   fly(dt, roll, pitch, throttle, axial = 0, speedIn = 0) {
     const p = this.plane, world = this.world;
     const ground = world.height(p.x, p.z);
-    const groundOk = world.kindAt(p.x, p.z) !== "water" && world.slope(p.x, p.z) < 0.15;
+    const onRunway = (world.runway && Math.abs(p.x - world.runway.x) < world.runway.width/2 + 5 && Math.abs(p.z - world.runway.z) < world.runway.length/2 + 5);
+    const onHelipad = world.helipad && Math.hypot(p.x-world.helipad.x, p.z-world.helipad.z) < 40;
+    const groundOk = onRunway || onHelipad || (world.kindAt(p.x, p.z) !== "water" && world.slope(p.x, p.z) < 0.15);
     let event = p.update(dt, roll, pitch, throttle, ground, groundOk, axial, speedIn);
     if (event !== "crash" && (this.hitsTerrain() || world.collides(p.x, p.y, p.z))) event = "crash";
     if (event === "crash") this.crash();
