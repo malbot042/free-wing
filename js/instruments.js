@@ -312,7 +312,7 @@ class Instruments {
     const rotLabel = isApache ? "ROT" : "PC";
     const rotLblColor = isApache ? "rgb(120,220,255)" : (plane.throttle > 0.9 ? I_AMBER : I_LABEL);
     centeredText(ctx, this.fontDial, rotLabel, rotLblColor, [mid(this.rotorRect), y]);
-    const combWarn = plane.fuel < C.FUEL_LOW && !plane.onGround;
+    const combWarn = plane.fuel < C.FUEL_LOW;
     const combColor = combWarn ? (Math.trunc((game && game.time || 0) * 2) % 2 === 0 ? I_RED : I_AMBER) : I_LABEL;
     centeredText(ctx, this.fontDial, combWarn ? "COMB BAJO" : "COMB", combColor, [mid(this.fuelRect), y]);
     centeredText(ctx, this.fontDial, "INTEG", damaged ? I_RED : I_LABEL, [mid(this.healthRect), y]);
@@ -1125,10 +1125,10 @@ class Instruments {
     centeredText(ctx, this.fontMfd, name.length > 14 ? name.slice(0, 14) : name, green, [cx, m.y + 56]);
     centeredText(ctx, this.fontMfd, `${(dist / 1000).toFixed(2)} KM`, green, [cx, m.y + 68]);
     const brg = `${bearing >= 0 ? "D" : "I"} ${Math.abs(Math.round(bearing))}°`;
-    centeredText(ctx, this.fontMfd, `RUMBO ${brg}`, dim, [cx, m.y + 80]);
+    centeredText(ctx, this.fontMfd, `RUMBO ${brg}`, green, [cx, m.y + 80]);
     const spd = (typeof target.moveSpeed === 'number' && target.moveSpeed > 0) ? Math.round(target.moveSpeed * 3.6) : 0;
     const tAlt = Math.max(0, Math.round((target.y || 0) - C.GROUND_CLEARANCE));
-    centeredText(ctx, this.fontMfd, `VEL ${spd} KM/H  ALT ${tAlt} M`, dim, [cx, m.y + 92]);
+    centeredText(ctx, this.fontMfd, `VEL ${spd} KM/H  ALT ${tAlt} M`, green, [cx, m.y + 92]);
     if (alive) {
       const maxHp = (TARGET_SPECS[target.kind] || [target.hp])[0];
       const frac = clamp(target.hp / Math.max(1, maxHp), 0, 1);
