@@ -160,6 +160,19 @@ class Instruments {
       drawLine(g, I_TICK, polar(center, r - (major ? 13 : 8), a), polar(center, r - 4, a), major ? 2 : 1);
       if (major) centeredText(g, this.fontDial, String(Math.round(kmh / 100)), I_TICK, polar(center, r * 0.62, a));
     }
+    // Marcas: mínima sustentación (stall), mínima despegue, sónica/supersónica
+    const mark = (kmh, color, label, inward=18) => {
+      if (kmh <= 0 || kmh > dialMax) return;
+      const a = speedAngle(kmh, dialMax);
+      drawLine(g, color, polar(center, r - inward, a), polar(center, r - 2, a), 2.5);
+      if (label) centeredText(g, this.fontDial, label, color, polar(center, r * 0.78, a));
+    };
+    const takeoff = spec ? ((spec.takeoffSpeed || 0) * 3.6) : (C.TAKEOFF_SPEED * 3.6);
+    const stallKmh = stallMs * 3.6;
+    mark(stallKmh, "rgb(255,180,80)", "VS", 16);      // mínima sustentación
+    mark(takeoff, "rgb(120,220,255)", "TO", 16);        // mínima despegue
+    mark(1235, "rgb(255,255,120)", "M1", 18);           // sónico
+    mark(1482, "rgb(255,140,255)", "M1.2", 18);         // supersónico
     centeredText(g, this.fontDial, "km/h", I_LABEL, [r, r + r * 0.4]);
     centeredText(g, this.fontDial, "x100", I_LABEL, [r, r - r * 0.35]);
     return face;
