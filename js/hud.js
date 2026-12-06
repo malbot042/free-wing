@@ -154,10 +154,17 @@ class Hud {
     }
     if (aim) {
       const [x, y] = aim[0];
-      ringCircle(ctx, HUD_GREEN, [x, y], 15, 2);
-      fillCircle(ctx, HUD_GREEN, [x, y], 2);
+      const hit = (game.gunHitFlash || 0) > 0;
+      const col = hit ? "rgb(255,255,120)" : HUD_GREEN;
+      const w = hit ? 3 : 2;
+      ringCircle(ctx, col, [x, y], hit ? 18 : 15, w);
+      fillCircle(ctx, col, [x, y], hit ? 3 : 2);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        drawLine(ctx, HUD_GREEN, [x + dx * 19, y + dy * 19], [x + dx * 27, y + dy * 27], 2);
+        drawLine(ctx, col, [x + dx * 19, y + dy * 19], [x + dx * (hit ? 30 : 27), y + dy * (hit ? 30 : 27)], w);
+      }
+      if (hit) {
+        drawLine(ctx, col, [x - 6, y - 6], [x + 6, y + 6], 2);
+        drawLine(ctx, col, [x + 6, y - 6], [x - 6, y + 6], 2);
       }
     }
     const kind = SECONDARY[game.secondary][0];

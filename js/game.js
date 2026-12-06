@@ -447,7 +447,7 @@ class Game {
     const firing = fire && gunSelected && this.state === FLYING && this.gun.rounds > 0;
     if (this.state === FLYING || this.state === CRASHED) {
       const destroyed = (t) => this.destroyed(t);
-      this.gun.update(dt, firing, this.plane, this.world, this.effects, destroyed);
+      this.gun.update(dt, firing, this.plane, this.world, this.effects, destroyed, (t) => { this.gunHitFlash = 0.18; this.gunHitTarget = t; });
       this.launcher.update(dt, this.world, this.effects, destroyed);
       this.bombs.update(dt, this.world, this.effects, destroyed);
       const rocketsBefore = this.rockets.last;
@@ -469,6 +469,7 @@ class Game {
       this.state === FLYING && this.defenses.missileWarning, this.burst, this.world.look.rain);
     this.shake *= Math.exp(-dt * 5);
     this.flash = Math.max(0, this.flash - dt * 2.5);
+    this.gunHitFlash = Math.max(0, (this.gunHitFlash || 0) - dt);
 
     // Warnings (beep + reason shown on instruments)
     this.warningReason = null;

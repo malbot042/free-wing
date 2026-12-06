@@ -142,7 +142,7 @@ class Gun {
     this.timer = 0;
   }
 
-  update(dt, firing, plane, world, effects, onDestroy) {
+  update(dt, firing, plane, world, effects, onDestroy, onHit = null) {
     this.timer -= dt;
     if (firing && this.rounds > 0) {
       while (this.timer <= 0 && this.rounds > 0) {
@@ -162,7 +162,7 @@ class Gun {
       b[0] += b[3] * dt;
       b[1] += b[4] * dt;
       b[2] += b[5] * dt;
-      if (b[6] < C.GUN_LIFE && !Gun.hits(start, b, world, effects, onDestroy)) alive.push(b);
+      if (b[6] < C.GUN_LIFE && !Gun.hits(start, b, world, effects, onDestroy, onHit)) alive.push(b);
     }
     this.bullets = alive;
   }
@@ -178,7 +178,7 @@ class Gun {
   }
 
   /** Check the bullet's path this frame against targets and the ground. */
-  static hits(start, b, world, effects, onDestroy) {
+  static hits(start, b, world, effects, onDestroy, onHit = null) {
     const midX = (start[0] + b[0]) / 2, midZ = (start[2] + b[2]) / 2;
     const reach = Math.hypot(b[0] - start[0], b[2] - start[2]) / 2 + 20;
     const targets = world.destructiblesNear(midX, midZ, reach).filter((t) => t.alive);
@@ -191,6 +191,7 @@ class Gun {
       for (const t of targets) {
         if (t.contains(x, y, z, 1.0)) {
           effects.impact(x, y, z, [90, 88, 86]);
+          if (onHit) onHit(t);
           if (t.damage(1)) onDestroy(t);
           return true;
         }
