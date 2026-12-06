@@ -47,9 +47,10 @@ class Game {
     this.nextMissionIn = null; // countdown after a mission is cleared
     this.newRecord = false;
     this.messageTime = 0;
-    this.trainingReturn = false;
+    this.missionReturn = false;
     this.restart(true);
-    if (!this.setupTrainingMission()) this.maybeDogfightMode();
+    this.maybeDogfightMode();
+    this.normalizeMissionRules();
   }
 
   get gameOver() {
@@ -102,115 +103,44 @@ class Game {
     this.say(`Dogfight: ${count} cazas enemigos en el sector`, 4.0);
   }
 
-  trainingMissionIndex(vt) {
-    this._trainingIdx = this._trainingIdx || {};
-    return this._trainingIdx[vt] || 0;
-  }
-  advanceTrainingMission(vt) {
-    this._trainingIdx = this._trainingIdx || {};
-    this._trainingIdx[vt] = ((this._trainingIdx[vt] || 0) + 1);
+  normalizeMissionRules() {
+    const world = this.world; if (!world) return;
+    const primaries = world.targets.filter(t => !isDefense(t.kind));
+    const defenses = world.targets.filter(t => isDefense(t.kind));
+    const keepPrimaries = primaries.slice(0, 2);
+    const drop = new Set(primaries.slice(2));
+    world.targets = world.targets.filter(t => !drop.has(t));
+    for (const t of world.targets) {
+      if (isDefense(t.kind)) { t.mainObjective = false; t.secondaryObjective = true; }
+      else { t.mainObjective = true; t.secondaryObjective = false; }
+    }
+    this.missionReturn = false;
   }
 
-  updateTrainingMission() {
-    const world = this.world;
-    if (!world || !world.sc || world.sc.key !== 'training') return;
+  updateMissionReturn() {
+    const world = this.world; if (!world || (world.sc && world.sc.key === 'training')) return;
     const mains = world.targets.filter(t => t.mainObjective);
     const done = mains.length > 0 && mains.every(t => !t.alive);
-    if (done && !this.trainingReturn) {
-      this.trainingReturn = true;
-      this.say('Objetivos principales cumplidos. Regresa a base y aterriza vivo.', 6.0);
+    if (done && !this.missionReturn) {
+      this.missionReturn = true;
+      this.say('Objetivos principales destruidos. Regresa a base y aterriza vivo.', 6.0);
       this.sound.play('chime', 0.7);
       this.announce('Objetivos cumplidos. Regresa a base', 'rtb', 2500, 1);
     }
-    if (this.trainingReturn && this.plane && this.plane.onGround) {
+    if (this.missionReturn && this.plane && this.plane.onGround) {
       const p = this.plane;
-      const rw = world.runway;
-      const hp = world.helipad;
+      const rw = world.runway; const hp = world.helipad;
       const nearRunway = rw && Math.hypot(p.x-rw.x, p.z-rw.z) < rw.length*0.6;
       const nearHeli = hp && Math.hypot(p.x-hp.x, p.z-hp.z) < 80;
       const stopped = p.speed < 3 && (p.vehicleType === 'apache' || p.parkingBrake);
       if ((nearRunway || nearHeli) && stopped) {
-        const vt = p.vehicleType || 'a10';
-        this.advanceTrainingMission(vt);
-        this.trainingReturn = false;
+        this.missionReturn = false;
         this.score += 500;
-        this.say('Misión cumplida. Cargando siguiente misión.', 4.0);
-        this.setupTrainingMission();
+        this.say('Misión cumplida. Siguiente misión.', 4.0);
+        this.startNextMission();
         this.sound.play('chime', 0.8);
       }
     }
-  }
-
-  setupTrainingMission() {
-    const world = this.world;
-    if (!world || !world.sc || world.sc.key !== 'training') return false;
-    const p = this.plane;
-    const vt = p ? p.vehicleType : 'a10';
-    const rw = (world && world.runway) ? world.runway : { x: (p?p.x:0), z: (p?p.z:0) };
-    const idx = this.trainingMissionIndex(vt);
-    world.targets = [];
-    const add = (kind,x,y,z,r=8,h=6,col=[140,140,140],main=true,name=null) => {
-      const t = new Target(kind,x,y,z,r,h,col);
-      if (!['mig21','mig29','su27','bandit'].includes(kind)) { t.y = world.height(x,z); t.baseY = t.y; }
-      t.mainObjective = !!main;
-      t.secondaryObjective = !main;
-      if (name) t.name = name;
-      world.targets.push(t);
-      return t;
-    };
-    // route offset varies by mission index so locations don't repeat
-    const k = idx % 4;
-    const ox = [-1200, 1200, -600, 800][k];
-    const oz = [2200, 3200, 4200, 5200][k];
-    const side = (k % 2 === 0) ? 1 : -1;
-
-    if (vt === 'apache') {
-      // main: radars. secondary: AAA to avoid
-      add('radar', rw.x + ox, 0, rw.z + oz, 10, 12, [180,180,190], true, 'radar (principal)');
-      add('radar', rw.x + ox + side*700, 0, rw.z + oz + 900, 10, 12, [180,180,190], true, 'radar (principal)');
-      add('radar', rw.x + ox - side*500, 0, rw.z + oz + 1700, 10, 12, [180,180,190], true, 'radar (principal)');
-      add('aaa', rw.x + ox + side*250, 0, rw.z + oz + 500, 8, 5, [120,120,120], false, 'AAA (evitar)');
-      this.say(`Misión Apache ${idx+1}: elimina radares, evita AAA secundaria y regresa a base`, 6.0);
-    } else if (vt === 'a10') {
-      // main: SAM. secondary: vehicles
-      add('sam', rw.x + ox, 0, rw.z + oz, 10, 8, [110,120,110], true, 'SAM (principal)');
-      add('sam', rw.x + ox + side*800, 0, rw.z + oz + 900, 10, 8, [110,120,110], true, 'SAM (principal)');
-      add('sam', rw.x + ox - side*450, 0, rw.z + oz + 1800, 10, 8, [110,120,110], true, 'SAM (principal)');
-      add('vehicle', rw.x + ox + side*250, 0, rw.z + oz + 400, 6, 3, [90,95,80], false, 'convoy (secundario)');
-      add('vehicle', rw.x + ox - side*150, 0, rw.z + oz + 1200, 6, 3, [90,95,80], false, 'convoy (secundario)');
-      this.say(`Misión A-10 ${idx+1}: elimina SAM, evita secundarios y regresa a base`, 6.0);
-    } else if (vt === 'f18' || vt === 'f14') {
-      // main: 2 enemy fighters. secondary: 1 radar/sam on ground to avoid
-      const n = 2;
-      this.spawnBandits(n);
-      let fighters = world.targets.filter(t => ['mig21','mig29','su27','bandit'].includes(t.kind));
-      // reposition fighters to mission area (not always same)
-      fighters.forEach((t,i)=>{
-        const a = (i/n)*Math.PI*2 + k*0.7;
-        t.routeCenter = [rw.x + ox + Math.cos(a)*900, rw.z + oz + Math.sin(a)*900];
-        t.x = t.routeCenter[0] + Math.cos(a)*700;
-        t.z = t.routeCenter[1] + Math.sin(a)*700;
-        t.baseAlt = 700 + i*180 + k*60;
-        t.y = t.baseAlt;
-        t._angle = a;
-        t.mainObjective = true;
-        t.secondaryObjective = false;
-        t.name = (t.name || 'caza enemigo') + ' (principal)';
-      });
-      world.targets = fighters.slice(0,n);
-      add('radar', rw.x - ox*0.3, 0, rw.z + oz*0.6, 10, 12, [180,180,190], false, 'radar (secundario, evitar)');
-      this.say(`Misión ${vt.toUpperCase()} ${idx+1}: derriba 2 cazas, evita secundario y regresa a base`, 6.0);
-    } else {
-      add('vehicle', rw.x + ox, 0, rw.z + oz, 6, 3, [90,95,80], true, 'objetivo principal');
-      this.say(`Misión entrenamiento ${idx+1}: cumple objetivo y regresa a base`, 5.0);
-    }
-    this.defenses = new Defenses();
-    this.nextMissionIn = null;
-    this.missionTime = 0;
-    this.locked = null;
-    this.scanTimer = 0;
-    this.trainingReturn = false;
-    return true;
   }
 
   startNextMission() {
@@ -221,10 +151,11 @@ class Game {
     this.locked = null;
     this.scanTimer = 0;
     this.defenses = new Defenses();
-    if (this.setupTrainingMission()) { this.sound.play("chime", 0.6); return; }
     this.maybeDogfightMode();
+    this.normalizeMissionRules();
     const defenses = world.targets.filter((t) => isDefense(t.kind)).length;
-    this.say(`Misión ${world.mission}: ${world.targets.length} objetivos, ${defenses} defensas antiaéreas`, 4.0);
+    const mains = world.targets.filter((t) => t.mainObjective).length;
+    this.say(`Misión ${world.mission}: ${mains} objetivos principales, ${defenses} amenazas (evitar radar/SAM)`, 4.0);
     this.sound.play("chime", 0.6);
   }
 
@@ -344,7 +275,7 @@ class Game {
       return;
     }
     if (this.state === TITLE) {
-      const digit = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3, Numpad5: 4 }[code];
+      const digit = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3 }[code];
       if (digit !== undefined) this.loadScenario(digit);
       else if (code === "ArrowLeft" || code === "ArrowRight") {
         this.loadScenario(this.scenarioIndex + (code === "ArrowRight" ? 1 : -1));
@@ -558,7 +489,7 @@ class Game {
         this.nextMissionIn -= dt;
         if (this.nextMissionIn <= 0) this.startNextMission();
       }
-      this.updateTrainingMission();
+      this.updateMissionReturn();
     }
     const gunSelected = SECONDARY[this.secondary][0] === "gun";
     const firing = fire && gunSelected && this.state === FLYING && this.gun.rounds > 0;
@@ -795,7 +726,7 @@ class Game {
     if (target.kind === 'house' || target.kind === 'tree') this._decorDirty = true;
     const size = Math.max(10, target.radius * 2.2 + target.height * 0.3);
     this.effects.explosion(...target.center, size);
-    if (this.world.targetsLeft === 0 && this.nextMissionIn === null) {
+    if (false && this.world.targetsLeft === 0 && this.nextMissionIn === null) {
       const bonus = C.MISSION_BONUS + 5 * Math.max(0, Math.trunc(C.MISSION_PAR - this.missionTime));
       this.score += bonus;
       this.say(`¡Misión ${this.world.mission} cumplida en ${fmtTime(this.missionTime)}! +${bonus}`, 6.0);
