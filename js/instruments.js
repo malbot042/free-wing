@@ -798,6 +798,115 @@ class Instruments {
         ctx.fillStyle = "rgb(255,140,40)";
         ctx.fillRect(cx - 3*S, cy + 10*S, 2*S, 3*S); ctx.fillRect(cx + 1*S, cy + 10*S, 2*S, 3*S);
       }
+    } else if (plane.vehicleType === 'f14') {
+      // F-14 schematic
+      ctx.strokeStyle = bodyCol; ctx.lineWidth = 1.4;
+      // fuselage
+      ctx.beginPath(); ctx.moveTo(cx, cy - 22*S); ctx.lineTo(cx + 3.5*S, cy - 14*S); ctx.lineTo(cx + 4*S, cy + 12*S); ctx.lineTo(cx - 4*S, cy + 12*S); ctx.lineTo(cx - 3.5*S, cy - 14*S); ctx.closePath(); ctx.stroke();
+      // glove / fixed root
+      ctx.beginPath(); ctx.moveTo(cx - 10*S, cy - 2*S); ctx.lineTo(cx + 10*S, cy - 2*S); ctx.lineTo(cx + 8*S, cy + 4*S); ctx.lineTo(cx - 8*S, cy + 4*S); ctx.closePath(); ctx.stroke();
+      // swept wings
+      ctx.beginPath(); ctx.moveTo(cx - 10*S, cy - 1*S); ctx.lineTo(cx - 20*S, cy + 8*S); ctx.lineTo(cx - 16*S, cy + 10*S); ctx.lineTo(cx - 7*S, cy + 4*S); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + 10*S, cy - 1*S); ctx.lineTo(cx + 20*S, cy + 8*S); ctx.lineTo(cx + 16*S, cy + 10*S); ctx.lineTo(cx + 7*S, cy + 4*S); ctx.closePath(); ctx.stroke();
+      // tailplanes
+      ctx.beginPath(); ctx.moveTo(cx - 9*S, cy + 12*S); ctx.lineTo(cx + 9*S, cy + 12*S); ctx.lineTo(cx + 7*S, cy + 15*S); ctx.lineTo(cx - 7*S, cy + 15*S); ctx.closePath(); ctx.stroke();
+      // twin vertical tails
+      ctx.strokeRect(cx - 5*S, cy + 7*S, 1.5*S, 6*S); ctx.strokeRect(cx + 3.5*S, cy + 7*S, 1.5*S, 6*S);
+      // engine nozzles
+      ctx.strokeRect(cx - 5*S, cy + 10*S, 3*S, 6*S); ctx.strokeRect(cx + 2*S, cy + 10*S, 3*S, 6*S);
+      // weapon stations (AIMs)
+      const stations = [
+        {x: cx - 16*S, y: cy + 8*S, kind: 'maverick', label: 'M'},
+        {x: cx - 10*S, y: cy + 5*S, kind: 'maverick', label: 'M'},
+        {x: cx + 10*S, y: cy + 5*S, kind: 'maverick', label: 'M'},
+        {x: cx + 16*S, y: cy + 8*S, kind: 'maverick', label: 'M'},
+      ];
+      for (const st of stations) {
+        const active = sel === st.kind;
+        ctx.strokeStyle = hl(st.kind); ctx.fillStyle = hlFill(st.kind); ctx.lineWidth = active ? 1.8 : 1;
+        ctx.fillRect(st.x - 2.2*S, st.y - 2.5*S, 4.4*S, 6*S);
+        ctx.strokeRect(st.x - 2.2*S, st.y - 2.5*S, 4.4*S, 6*S);
+        ctx.fillStyle = active ? "rgb(120,255,140)" : "rgb(70,100,75)";
+        ctx.font = `${Math.max(6, Math.floor(6*S))}px monospace`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(st.label, st.x, st.y + 0.5*S);
+      }
+      // gun
+      const gunActive = sel === 'gun';
+      ctx.strokeStyle = hl('gun'); ctx.fillStyle = hlFill('gun'); ctx.lineWidth = gunActive ? 1.8 : 1;
+      ctx.fillRect(cx - 2*S, cy - 23*S, 4*S, 5*S); ctx.strokeRect(cx - 2*S, cy - 23*S, 4*S, 5*S);
+      ctx.fillStyle = gunActive ? "rgb(120,255,140)" : "rgb(70,100,75)";
+      ctx.font = `${Math.max(6, Math.floor(6*S))}px monospace`; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('G', cx, cy - 20.5*S);
+      const gearCol = plane.gearDown ? green : amber;
+      ctx.strokeStyle = gearCol; ctx.lineWidth = 1.8;
+      if (plane.gearDown) {
+        ctx.beginPath(); ctx.moveTo(cx, cy - 10*S); ctx.lineTo(cx, cy - 5*S); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy - 3.8*S, 1.8*S, 0, TAU); ctx.stroke();
+        for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cx + side*5*S, cy + 4*S); ctx.lineTo(cx + side*5*S, cy + 9*S); ctx.stroke(); ctx.beginPath(); ctx.arc(cx + side*5*S, cy + 10.5*S, 1.8*S, 0, TAU); ctx.stroke(); }
+      } else {
+        ctx.setLineDash([2,2]); ctx.beginPath(); ctx.arc(cx, cy - 3.8*S, 1.8*S, 0, TAU); ctx.stroke(); for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(cx + side*5*S, cy + 10.5*S, 1.8*S, 0, TAU); ctx.stroke(); } ctx.setLineDash([]);
+      }
+      if (plane.throttle > 0.9 && plane.fuel > 0 && !plane.onGround) {
+        ctx.fillStyle = "rgba(255,70,30,0.9)"; ctx.fillRect(cx - 4.5*S, cy + 16*S, 2.5*S, 5*S); ctx.fillRect(cx + 2*S, cy + 16*S, 2.5*S, 5*S);
+        ctx.fillStyle = "rgba(90,170,255,0.95)"; ctx.fillRect(cx - 4*S, cy + 16*S, 1*S, 3*S); ctx.fillRect(cx + 3*S, cy + 16*S, 1*S, 3*S);
+      }
+    } else if (plane.vehicleType === 'f18') {
+      // F/A-18 schematic
+      ctx.strokeStyle = bodyCol; ctx.lineWidth = 1.4;
+      // fuselage
+      ctx.beginPath(); ctx.moveTo(cx, cy - 21*S); ctx.lineTo(cx + 4*S, cy - 13*S); ctx.lineTo(cx + 4*S, cy + 11*S); ctx.lineTo(cx - 4*S, cy + 11*S); ctx.lineTo(cx - 4*S, cy - 13*S); ctx.closePath(); ctx.stroke();
+      // LEX
+      ctx.beginPath(); ctx.moveTo(cx - 4*S, cy - 8*S); ctx.lineTo(cx - 10*S, cy - 2*S); ctx.lineTo(cx - 6*S, cy + 2*S); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + 4*S, cy - 8*S); ctx.lineTo(cx + 10*S, cy - 2*S); ctx.lineTo(cx + 6*S, cy + 2*S); ctx.closePath(); ctx.stroke();
+      // wings
+      ctx.beginPath(); ctx.moveTo(cx - 10*S, cy - 1*S); ctx.lineTo(cx - 22*S, cy + 4*S); ctx.lineTo(cx - 20*S, cy + 7*S); ctx.lineTo(cx - 7*S, cy + 4*S); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + 10*S, cy - 1*S); ctx.lineTo(cx + 22*S, cy + 4*S); ctx.lineTo(cx + 20*S, cy + 7*S); ctx.lineTo(cx + 7*S, cy + 4*S); ctx.closePath(); ctx.stroke();
+      // tailplanes
+      ctx.beginPath(); ctx.moveTo(cx - 9*S, cy + 11*S); ctx.lineTo(cx + 9*S, cy + 11*S); ctx.lineTo(cx + 7*S, cy + 14*S); ctx.lineTo(cx - 7*S, cy + 14*S); ctx.closePath(); ctx.stroke();
+      // canted twin vertical tails
+      ctx.beginPath(); ctx.moveTo(cx - 6*S, cy + 8*S); ctx.lineTo(cx - 8*S, cy + 3*S); ctx.lineTo(cx - 6.5*S, cy + 2.5*S); ctx.lineTo(cx - 4.5*S, cy + 8*S); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + 6*S, cy + 8*S); ctx.lineTo(cx + 8*S, cy + 3*S); ctx.lineTo(cx + 6.5*S, cy + 2.5*S); ctx.lineTo(cx + 4.5*S, cy + 8*S); ctx.closePath(); ctx.stroke();
+      // engines
+      ctx.strokeRect(cx - 4*S, cy + 9*S, 3*S, 6*S); ctx.strokeRect(cx + 1*S, cy + 9*S, 3*S, 6*S);
+      // weapon stations
+      const stations = [
+        {x: cx - 18*S, y: cy + 5*S, kind: 'maverick', label: 'M'},
+        {x: cx - 12*S, y: cy + 4*S, kind: 'maverick', label: 'M'},
+        {x: cx + 12*S, y: cy + 4*S, kind: 'maverick', label: 'M'},
+        {x: cx + 18*S, y: cy + 5*S, kind: 'maverick', label: 'M'},
+      ];
+      for (const st of stations) {
+        const active = sel === st.kind;
+        ctx.strokeStyle = hl(st.kind); ctx.fillStyle = hlFill(st.kind); ctx.lineWidth = active ? 1.8 : 1;
+        ctx.fillRect(st.x - 2.2*S, st.y - 2.5*S, 4.4*S, 6*S);
+        ctx.strokeRect(st.x - 2.2*S, st.y - 2.5*S, 4.4*S, 6*S);
+        ctx.fillStyle = active ? "rgb(120,255,140)" : "rgb(70,100,75)";
+        ctx.font = `${Math.max(6, Math.floor(6*S))}px monospace`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(st.label, st.x, st.y + 0.5*S);
+      }
+      // gun
+      const gunActive = sel === 'gun';
+      ctx.strokeStyle = hl('gun'); ctx.fillStyle = hlFill('gun'); ctx.lineWidth = gunActive ? 1.8 : 1;
+      ctx.fillRect(cx - 2*S, cy - 22*S, 4*S, 5*S); ctx.strokeRect(cx - 2*S, cy - 22*S, 4*S, 5*S);
+      ctx.fillStyle = gunActive ? "rgb(120,255,140)" : "rgb(70,100,75)";
+      ctx.font = `${Math.max(6, Math.floor(6*S))}px monospace`; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('G', cx, cy - 19.5*S);
+      // gear
+      const gearCol = plane.gearDown ? green : amber;
+      ctx.strokeStyle = gearCol; ctx.lineWidth = 1.8;
+      if (plane.gearDown) {
+        ctx.beginPath(); ctx.moveTo(cx, cy - 10*S); ctx.lineTo(cx, cy - 5*S); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy - 3.8*S, 1.8*S, 0, TAU); ctx.stroke();
+        for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cx + side*5*S, cy + 4*S); ctx.lineTo(cx + side*5*S, cy + 9*S); ctx.stroke(); ctx.beginPath(); ctx.arc(cx + side*5*S, cy + 10.5*S, 1.8*S, 0, TAU); ctx.stroke(); }
+      } else {
+        ctx.setLineDash([2,2]); ctx.beginPath(); ctx.arc(cx, cy - 3.8*S, 1.8*S, 0, TAU); ctx.stroke(); for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(cx + side*5*S, cy + 10.5*S, 1.8*S, 0, TAU); ctx.stroke(); } ctx.setLineDash([]);
+      }
+      if (plane.throttle > 0.9 && plane.fuel > 0 && !plane.onGround) {
+        ctx.fillStyle = "rgba(255,70,30,0.9)"; ctx.fillRect(cx - 3.5*S, cy + 15*S, 2*S, 5*S); ctx.fillRect(cx + 1.5*S, cy + 15*S, 2*S, 5*S);
+        ctx.fillStyle = "rgba(90,170,255,0.95)"; ctx.fillRect(cx - 3*S, cy + 15*S, 1*S, 3*S); ctx.fillRect(cx + 2*S, cy + 15*S, 1*S, 3*S);
+      }
     } else {
       // A-10 schematic (bigger)
       ctx.strokeStyle = bodyCol; ctx.lineWidth = 1.4;
@@ -927,12 +1036,23 @@ class Instruments {
     const status = alive ? "ACTIVO" : "DESTRUIDO";
     const statusCol = alive ? (isDefense(target.kind) ? amber : green) : red;
 
-    this.drawTargetIcon(ctx, target, cx, m.y + 36, Math.min(16, m.h * 0.16), statusCol);
+    this.drawTargetIcon(ctx, target, cx, m.y + 34, Math.min(14, m.h * 0.14), statusCol);
+    // miniatura de avión objetivo
+    if (target.kind === 'bandit') {
+      const ax = m.x + m.w - 22, ay = m.y + 30;
+      ctx.save();
+      ctx.strokeStyle = statusCol; ctx.fillStyle = statusCol; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(ax, ay - 8); ctx.lineTo(ax + 2, ay - 2); ctx.lineTo(ax + 2, ay + 5); ctx.lineTo(ax - 2, ay + 5); ctx.lineTo(ax - 2, ay - 2); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax - 8, ay); ctx.lineTo(ax + 8, ay); ctx.lineTo(ax + 6, ay + 2); ctx.lineTo(ax - 6, ay + 2); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax - 4, ay + 5); ctx.lineTo(ax + 4, ay + 5); ctx.lineTo(ax + 3, ay + 7); ctx.lineTo(ax - 3, ay + 7); ctx.closePath(); ctx.stroke();
+      ctx.restore();
+    }
     const name = (target.name || target.kind || "OBJETIVO").toUpperCase();
-    centeredText(ctx, this.fontMfd, name.length > 14 ? name.slice(0, 14) : name, green, [cx, m.y + 58]);
-    centeredText(ctx, this.fontMfd, `${(dist / 1000).toFixed(2)} KM`, green, [cx, m.y + 71]);
+    centeredText(ctx, this.fontMfd, name.length > 14 ? name.slice(0, 14) : name, green, [cx, m.y + 56]);
+    centeredText(ctx, this.fontMfd, `${(dist / 1000).toFixed(2)} KM`, green, [cx, m.y + 68]);
     const brg = `${bearing >= 0 ? "D" : "I"} ${Math.abs(Math.round(bearing))}°`;
-    centeredText(ctx, this.fontMfd, `RUMBO ${brg}`, dim, [cx, m.y + 84]);
+    const spd = (typeof target.moveSpeed === 'number' && target.moveSpeed > 0) ? `  ${Math.round(target.moveSpeed * 3.6)}KM/H` : '';
+    centeredText(ctx, this.fontMfd, `RUMBO ${brg}${spd}`, dim, [cx, m.y + 81]);
     if (alive) {
       const maxHp = (TARGET_SPECS[target.kind] || [target.hp])[0];
       const frac = clamp(target.hp / Math.max(1, maxHp), 0, 1);
