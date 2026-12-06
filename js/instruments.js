@@ -314,7 +314,7 @@ class Instruments {
     centeredText(ctx, this.fontDial, rotLabel, rotLblColor, [mid(this.rotorRect), y]);
     const combWarn = plane.fuel < C.FUEL_LOW;
     const combColor = combWarn ? (Math.trunc((game && game.time || 0) * 2) % 2 === 0 ? I_RED : I_AMBER) : I_LABEL;
-    centeredText(ctx, this.fontDial, combWarn ? "COMB BAJO" : "COMB", combColor, [mid(this.fuelRect), y]);
+    centeredText(ctx, this.fontDial, "COMB", combColor, [mid(this.fuelRect), y]);
     centeredText(ctx, this.fontDial, "INTEG", damaged ? I_RED : I_LABEL, [mid(this.healthRect), y]);
     this.drawInfo(ctx, plane, game);
     this.drawRadarPanel(ctx, plane, target, game);
