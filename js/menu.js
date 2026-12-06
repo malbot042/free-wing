@@ -23,6 +23,9 @@ class OptionsMenu {
       ["difficulty", "Dificultad", s.difficulty],
       ["volume", "Volumen", `${s.volume}%`],
       ["engine", "Volumen del motor", `${s.engine}%`],
+      ["voice", "Voz avisos", yesNo(s.voice)],
+      ["voiceVolume", "Volumen voz", `${s.voiceVolume}%`],
+      ["voiceGender", "Voz tipo", s.voiceGender === 'male' ? 'masculino' : 'femenino'],
       ["invertPitch", "Morro arriba con", s.climbKey],
       ["view", "Distancia de visión", s.view],
       ["timeOfDay", "Momento del día", s.timeOfDay],
@@ -37,6 +40,8 @@ class OptionsMenu {
     const s = this.settings;
     if (name === "volume") s.volume = clamp(s.volume + 10 * step, 0, 100);
     else if (name === "engine") s.engine = clamp(s.engine + 10 * step, 0, 100);
+    else if (name === "voiceVolume") s.voiceVolume = clamp(s.voiceVolume + 10 * step, 0, 100);
+    else if (name === "voiceGender") s.voiceGender = s.voiceGender === 'male' ? 'female' : 'male';
     else if (name === "difficulty") s.difficulty = cycle(Object.keys(DIFFICULTIES), s.difficulty, step);
     else if (name === "view") s.view = cycle(Object.keys(VIEW_DISTANCES), s.view, step);
     else if (name === "timeOfDay") s.timeOfDay = cycle(TIMES_OF_DAY, s.timeOfDay, step);

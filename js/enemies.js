@@ -111,6 +111,7 @@ class Defenses {
         this.missiles.push(new EnemyMissile([t.x, t.y + 3.5, t.z], [(dx / dist) * 40, 50.0, (dz / dist) * 40], target));
         t.reload = C.SAM_RELOAD * level.reload;
         game.sound.play("missile", 0.6 * Math.max(0.2, 1 - dist / C.SAM_RANGE));
+        if (game.announce) game.announce('¡Humo en el aire! Atención misil', 'sam-launch', 4000, 1);
       }
     }
     this.moveFlak(dt, game);

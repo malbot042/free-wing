@@ -227,6 +227,7 @@ export class Menus {
     g.sound.pause(false);
     if (SETTINGS.vehicle !== 'apache') g.sound.play('start', 0.8);
     else g.sound.play('chime', 0.6);
+    if (g.voice) g.voice.speak(SETTINGS.vehicle === 'apache' ? 'Sistemas listos' : 'Motor encendido', 'start', 3000, 1);
   }
 
   resume() {
@@ -342,6 +343,9 @@ export class Menus {
     return [
       ['volume', 'VOLUMEN', s.volume],
       ['engine', 'VOLUMEN DEL MOTOR', s.engine],
+      ['voice', 'VOZ AVISOS', yes(s.voice)],
+      ['voiceVolume', 'VOLUMEN VOZ', s.voiceVolume],
+      ['voiceGender', 'VOZ TIPO', s.voiceGender === 'male' ? 'MASCULINO' : 'FEMENINO'],
       ['keySens', 'SENSIBILIDAD TECLADO', s.keySens],
       ['autoLevel', 'ESTABILIZAR AL SOLTAR', yes(s.autoLevel)],
       ['heliAssist', 'ASISTENCIA HELICÓPTERO', yes(s.heliAssist)],
@@ -362,6 +366,8 @@ export class Menus {
     const s = SETTINGS, g = this.game;
     if (name === 'volume') s.volume = clamp(s.volume + 10 * d, 0, 100);
     else if (name === 'engine') s.engine = clamp(s.engine + 10 * d, 0, 100);
+    else if (name === 'voiceVolume') s.voiceVolume = clamp(s.voiceVolume + 10 * d, 0, 100);
+    else if (name === 'voiceGender') s.voiceGender = s.voiceGender === 'male' ? 'female' : 'male';
     else if (name === 'keySens') s.keySens = clamp(s.keySens + 10 * d, 10, 100);
     else if (name === 'sound') g.sound.toggleMute();
     else if (name === 'difficulty') {
@@ -380,6 +386,9 @@ export class Menus {
     else s[name] = !s[name];
     s.save();
     g.applySetting(name);
+    if (name === 'voice' || name === 'voiceVolume' || name === 'voiceGender') {
+      if (g.voice) { g.voice.configure(s); if (s.voice) g.voice.speak('Voz activada', 'voice-test', 300, 1); }
+    }
     g.sound.play('lock', 0.3);
   }
 
@@ -426,6 +435,7 @@ export class Menus {
       g.sound.pause(false);
       if (SETTINGS.vehicle !== 'apache') g.sound.play('start', 0.8);
       else g.sound.play('chime', 0.5);
+      if (g.voice) g.voice.speak('Motor encendido', 'start', 3000, 1);
     } else if (k === 'Enter') {
       this.openSelect();
     } else if (k === 'Escape') {
@@ -571,9 +581,12 @@ export class Menus {
   drawOptions() {
     this.shade(this.optFrom === 'pause' ? 0.7 : 0.4);
     this.text('OPCIONES', UW / 2, 8, '#ffd23a', 3, 'center');
-    this.optRows().forEach(([name, label, value], i) => {
-      const y = 31 + i * 15, sel = i === this.optSel, bx = UW / 2 - 150, bw = 300;
-      this.box(bx, y - 4, bw, 14, sel ? SEL : 'rgba(2,6,18,0.8)', sel ? '#ffd23a' : LINE);
+    const rows = this.optRows();
+    const step = rows.length > 16 ? 12 : 15;
+    const boxH = rows.length > 16 ? 11 : 14;
+    rows.forEach(([name, label, value], i) => {
+      const y = 31 + i * step, sel = i === this.optSel, bx = UW / 2 - 150, bw = 300;
+      this.box(bx, y - 3, bw, boxH, sel ? SEL : 'rgba(2,6,18,0.8)', sel ? '#ffd23a' : LINE);
       if (name === 'back') {
         this.text(value, UW / 2, y + 1, sel ? '#7dff3a' : '#c8d0e0', 1.1, 'center');
         return;

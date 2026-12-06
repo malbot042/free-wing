@@ -314,3 +314,60 @@ class Sound {
     }
   }
 }
+
+
+class Voice {
+  constructor() {
+    this.enabled = true;
+    this.volume = 0.8;
+    this.gender = 'female';
+    this._last = {};
+    this._voices = [];
+    this._ready = typeof window !== 'undefined' && 'speechSynthesis' in window;
+    if (this._ready) {
+      const load = () => { try { this._voices = window.speechSynthesis.getVoices() || []; } catch(e) { this._voices = []; } };
+      load();
+      try { window.speechSynthesis.onvoiceschanged = load; } catch(e) {}
+    }
+  }
+  configure(settings) {
+    this.enabled = !!settings.voice;
+    this.volume = clamp((settings.voiceVolume ?? 80) / 100, 0, 1);
+    this.gender = settings.voiceGender === 'male' ? 'male' : 'female';
+  }
+  _pick() {
+    const vs = (this._voices && this._voices.length) ? this._voices : (this._ready ? (window.speechSynthesis.getVoices() || []) : []);
+    if (!vs || !vs.length) return null;
+    const es = vs.filter(v => /^es([\-_]|$)/i.test(v.lang));
+    const pool = es.length ? es : vs;
+    const femaleHints = /female|mujer|femen|helena|laura|paulina|monica|mónica|sabina|lucia|lucía|elena|carmen|conchita|marisol|paloma|dalia|google español/i;
+    const maleHints = /male|hombre|mascul|juan|jorge|diego|carlos|pablo|miguel|andres|andrés|enrique|raul|raúl|alfonso/i;
+    const wantFemale = this.gender !== 'male';
+    const hint = wantFemale ? femaleHints : maleHints;
+    const anti = wantFemale ? maleHints : femaleHints;
+    let pick = pool.find(v => hint.test(v.name) && !anti.test(v.name));
+    if (!pick) pick = pool.find(v => hint.test(v.name));
+    if (!pick) pick = pool.find(v => !anti.test(v.name));
+    return pick || pool[0];
+  }
+  speak(text, key=null, cooldownMs=1500, priority=0) {
+    if (!this._ready || !this.enabled || !text) return;
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const k = key || text;
+    const last = this._last[k] || 0;
+    if (now - last < cooldownMs) return;
+    this._last[k] = now;
+    try {
+      if (priority > 0) window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const v = this._pick();
+      if (v) { u.voice = v; u.lang = v.lang; }
+      else u.lang = 'es-ES';
+      u.volume = this.volume;
+      u.rate = 1.02;
+      u.pitch = this.gender === 'male' ? 0.85 : 1.05;
+      window.speechSynthesis.speak(u);
+    } catch (e) { /* ignore */ }
+  }
+  cancel() { if (this._ready) try { window.speechSynthesis.cancel(); } catch(e){} }
+}

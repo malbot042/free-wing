@@ -23,7 +23,9 @@ class Game {
     this.instruments = new Instruments();
     this.radar = new Radar();
     this.sound = new Sound();
-    for (const name of ["volume", "engine", "view", "instruments"]) this.applySetting(name);
+    this.voice = new Voice();
+    this.voice.configure(this.settings);
+    for (const name of ["volume", "engine", "view", "instruments", "voice", "voiceVolume", "voiceGender"]) this.applySetting(name);
     this.shake = 0; // camera shake, in metres
     this.burst = 0; // full-speed effect, 0..1
     this.flash = 0; // white screen flash, 0..1
@@ -139,6 +141,8 @@ class Game {
       else this.say("La nueva dificultad se aplica en la próxima partida", 3.0);
     } else if (name === "fullscreen") {
       setFullscreen(s.fullscreen);
+    } else if (name === "voice" || name === "voiceVolume" || name === "voiceGender") {
+      if (this.voice) this.voice.configure(s);
     }
   }
 
@@ -216,6 +220,7 @@ class Game {
           this.flares -= 2;
           this.defenses.dropFlares(this.plane, this.effects);
           this.sound.play("flare", 0.7);
+          this.announce("Bengalas", 'flare', 1200, 0);
         }
       } else if (code === "KeyV") this.cycleView();
       else if (code === "KeyQ" || code === "KeyE") {
@@ -264,11 +269,13 @@ class Game {
         this.follow(bomb);
         this.sound.play("release", 0.8);
         this.shake = Math.max(this.shake, 0.6);
+        this.announce("Bomba lanzada", 'bomb', 900, 0);
       }
     } else if (kind === "rocket") {
       if (this.rockets.fire()) {
         this.sound.play("missile", 0.4);
         this.shake = Math.max(this.shake, 0.8);
+        this.announce("Cohetes", 'rocket', 900, 0);
       }
     }
   }
@@ -434,6 +441,7 @@ class Game {
         this._lowAltTimer = (this._lowAltTimer || 0) - dt;
         if (this._lowAltTimer <= 0) {
           this.sound.play('warning', 0.7);
+          this.announce('Terreno. Sube', 'warn-terrain', 2000, 1);
           this._lowAltTimer = 0.18;
         }
       } else if (agl < 15 && kmh > 20) {
@@ -441,6 +449,7 @@ class Game {
         this._lowAltTimer = (this._lowAltTimer || 0) - dt;
         if (this._lowAltTimer <= 0) {
           this.sound.play('warning', 0.6);
+          this.announce('Terreno', 'warn-terrain', 2500, 1);
           this._lowAltTimer = 0.35;
         }
       } else {
@@ -454,6 +463,7 @@ class Game {
         this._gearWarnTimer = (this._gearWarnTimer || 0) - dt;
         if (this._gearWarnTimer <= 0) {
           this.sound.play('warning', 0.5);
+          this.announce('Tren abajo. Demasiada velocidad', 'warn-gear', 3000, 1);
           this._gearWarnTimer = 0.6;
         }
       } else {
@@ -470,15 +480,21 @@ class Game {
         this._obstacleWarnTimer = (this._obstacleWarnTimer || 0) - dt;
         if (this._obstacleWarnTimer <= 0) {
           this.sound.play('warning', 0.8);
+          this.announce(`Alerta colisión, ${obs.name || 'obstáculo'} a ${dist} metros`, 'warn-obs', 2500, 1);
           this._obstacleWarnTimer = 0.3;
         }
       } else {
         this._obstacleWarnTimer = 0;
       }
+      // missile warning voice (transition)
+      const mWarn = !!(this.defenses && this.defenses.missileWarning);
+      if (mWarn && !this._missileWarned) this.announce('¡Humo en el aire! Atención misil', 'missile-warn', 4000, 1);
+      this._missileWarned = mWarn;
     } else {
       this._lowAltTimer = 0;
       this._gearWarnTimer = 0;
       this._obstacleWarnTimer = 0;
+      this._missileWarned = false;
     }
 
     this.updateCamera(dt);
@@ -525,7 +541,12 @@ class Game {
       this.effects.flash(p.x + uniform(-4, 4), p.y + uniform(-1, 2), p.z + uniform(-4, 4), 1.2);
     }
     if (p.health <= 0) this.crash("¡Te han derribado!");
-    else if (p.health < C.PLANE_DAMAGED && !wasDamaged) this.say("¡Daños graves! Vuelve a la pista para reparar", 3.5);
+    else if (p.health < C.PLANE_DAMAGED && !wasDamaged) {
+      this.say("¡Daños graves! Vuelve a la pista para reparar", 3.5);
+      this.announce("Daños graves. Vuelve a la pista para reparar", 'damage', 5000, 1);
+    } else {
+      this.announce("Impacto", 'hit', 1200, 0);
+    }
   }
 
   /** Wingtip vapour in hard turns, smoke from a damaged engine, and dust or spray when flying very low. */
@@ -608,6 +629,7 @@ class Game {
     this.shake = 4.0;
     this.effects.explosion(p.x, p.y, p.z, 26);
     this.effects.explosion(p.x, p.y + 4, p.z, 16);
+    this.announce(title.replace(/[¡!]/g, ''), 'crash', 3000, 1);
   }
 
   destroyed(target) {
@@ -680,6 +702,7 @@ class Game {
     const next = k >= 0 ? (k + (dir < 0 ? -1 : 1) + targets.length) % targets.length : 0;
     this.locked = targets[next];
     this.sound.play("lock", 0.45);
+    if (this.locked) this.announce(`Blanco ${this.locked.name || 'fijado'}`, 'lock', 900, 0);
   }
 
   onRunway() {
@@ -817,9 +840,14 @@ class Game {
     }
   }
 
-  say(text, seconds = 2.5) {
+  say(text, seconds = 2.5, speak = true) {
     this.message = text;
     this.messageTime = seconds;
+    if (speak) this.announce(text, 'say:' + text, 2000, 0);
+  }
+
+  announce(text, key = null, cooldownMs = 1800, priority = 0) {
+    if (this.voice) this.voice.speak(text, key, cooldownMs, priority);
   }
 
   /** Place the camera for the current mode, then add shake. */

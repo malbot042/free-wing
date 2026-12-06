@@ -41,6 +41,9 @@ class Settings {
     this.difficulty = "normal";
     this.vehicle = "a10"; // a10 | apache
     this.heliAssist = true; // hover/attitude assist for helicopter
+    this.voice = true; // spoken notifications
+    this.voiceVolume = 80; // 0..100
+    this.voiceGender = "female"; // female | male
   }
 
   /** Saved settings, or defaults for anything missing or unreadable. */
@@ -55,6 +58,9 @@ class Settings {
     if (!HUD_COLORS.includes(s.helmetHud)) s.helmetHud = "off";
     s.volume = clamp(s.volume, 0, 100);
     s.engine = clamp(s.engine, 0, 100);
+    s.voiceVolume = clamp(s.voiceVolume, 0, 100);
+    if (!['female','male'].includes(s.voiceGender)) s.voiceGender = 'female';
+    if (typeof s.voice !== 'boolean') s.voice = true;
     s.keySens = clamp(Math.round(s.keySens / 10) * 10, 10, 100);
     if (!(s.view in VIEW_DISTANCES)) s.view = "media";
     if (!TIMES_OF_DAY.includes(s.timeOfDay)) s.timeOfDay = "día";

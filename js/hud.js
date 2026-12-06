@@ -310,6 +310,106 @@ class Hud {
     ctx.restore();
   }
 
+  compassTape(game) {
+    const ctx = this.ctx;
+    const p = game.plane;
+    const hdg = ((p.headingDeg % 360) + 360) % 360;
+    const palettes = {
+      green: { main: "rgb(120,240,140)", dim: "rgba(120,240,140,0.45)" },
+      red: { main: "rgb(255,90,90)", dim: "rgba(255,90,90,0.45)" },
+      yellow: { main: "rgb(255,230,90)", dim: "rgba(255,230,90,0.45)" },
+      white: { main: "rgb(245,248,255)", dim: "rgba(245,248,255,0.45)" },
+    };
+    const pal = palettes[game.settings && game.settings.helmetHud] || palettes.green;
+    const hudCol = pal.main;
+    const hudDim = pal.dim;
+    const w = Math.min(520, C.WIDTH * 0.46);
+    const h = 28;
+    const x = (C.WIDTH - w) / 2;
+    const y = 10;
+    const pxPerDeg = w / 120; // visible 120 degrees
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = hudDim;
+    ctx.strokeRect(x, y, w, h);
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    const start = Math.floor((hdg - 70) / 10) * 10;
+    for (let d0 = start; d0 <= hdg + 70; d0 += 10) {
+      const d = ((d0 % 360) + 360) % 360;
+      const px = x + w/2 + (d0 - hdg) * pxPerDeg;
+      const major = d % 30 === 0;
+      ctx.strokeStyle = major ? hudCol : hudDim;
+      ctx.lineWidth = major ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(px, y + h); ctx.lineTo(px, y + h - (major ? 10 : 6)); ctx.stroke();
+      if (major) {
+        const names = {0:'N',90:'E',180:'S',270:'W'};
+        const label = names[d] || String(Math.round(d/10));
+        ctx.fillStyle = names[d] ? hudCol : hudCol;
+        ctx.font = '12px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText(label, px, y + 2);
+      }
+    }
+    ctx.restore();
+
+    // runway/airport marker (yellow) - above the bar, pointing down
+    const rw = game.world && game.world.runway;
+    if (rw) {
+      const brg = ((deg(Math.atan2(rw.x - p.x, rw.z - p.z)) % 360) + 360) % 360;
+      let diff = brg - hdg;
+      if (diff > 180) diff -= 360;
+      if (diff < -180) diff += 360;
+      if (Math.abs(diff) <= 65) {
+        const pxm = x + w/2 + diff * pxPerDeg;
+        ctx.fillStyle = 'rgb(255,220,70)';
+        ctx.beginPath(); ctx.moveTo(pxm, y - 1); ctx.lineTo(pxm - 5, y - 8); ctx.lineTo(pxm + 5, y - 8); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgb(255,235,120)';
+        ctx.font = '9px monospace'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+        ctx.fillText('RWY', pxm, y - 9);
+      } else {
+        const side = diff > 0 ? 1 : -1;
+        const pxm = x + w/2 + side * (w/2 - 40);
+        ctx.fillStyle = 'rgb(255,220,70)';
+        ctx.font = 'bold 11px monospace'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+        ctx.fillText(side > 0 ? 'RWY >' : '< RWY', pxm, y - 2);
+      }
+    }
+    // target marker (red) - below the bar, pointing up
+    const t = game.locked;
+    if (t && t.alive) {
+      const brg = ((deg(Math.atan2(t.center[0] - p.x, t.center[2] - p.z)) % 360) + 360) % 360;
+      let diff = brg - hdg;
+      if (diff > 180) diff -= 360;
+      if (diff < -180) diff += 360;
+      if (Math.abs(diff) <= 65) {
+        const px = x + w/2 + diff * pxPerDeg;
+        ctx.fillStyle = 'rgb(255,70,70)';
+        ctx.beginPath(); ctx.moveTo(px, y + h + 1); ctx.lineTo(px - 5, y + h + 8); ctx.lineTo(px + 5, y + h + 8); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgb(255,90,90)';
+        ctx.font = '9px monospace'; ctx.textAlign='center'; ctx.textBaseline='top';
+        ctx.fillText('TGT', px, y + h + 9);
+      } else {
+        const side = diff > 0 ? 1 : -1;
+        const px = x + w/2 + side * (w/2 - 16);
+        ctx.fillStyle = 'rgb(255,70,70)';
+        ctx.font = 'bold 11px monospace'; ctx.textAlign='center'; ctx.textBaseline='top';
+        ctx.fillText(side > 0 ? 'TGT >' : '< TGT', px, y + h + 2);
+      }
+    }
+
+    // center reference (HUD color) - pointing down
+    ctx.strokeStyle = hudCol;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x + w/2, y - 6); ctx.lineTo(x + w/2, y + h + 1); ctx.stroke();
+    ctx.fillStyle = hudCol;
+    ctx.beginPath();
+    ctx.moveTo(x + w/2, y + 8);
+    ctx.lineTo(x + w/2 - 5, y - 1);
+    ctx.lineTo(x + w/2 + 5, y - 1);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   status(game) {
     // Mission/runway/status info is shown in the bottom telemetry panel (instruments).
   }

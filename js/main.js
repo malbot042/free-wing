@@ -51,6 +51,7 @@ class Game3D extends Game {
     if (look.rain) hud.rain(this);
     if (this.burst > 0.02) hud.burst(this);
     if (this.state === FLYING) {
+      hud.compassTape(this);
       hud.sight(this);
       if (this.settings.helmetHud && this.settings.helmetHud !== "off") hud.helmetHud(this);
     }
