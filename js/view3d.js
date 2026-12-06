@@ -1272,11 +1272,9 @@ export class View3D {
         if (t.kind === 'mig21') {
           // MiG-21 Fishbed: slim fuselage, nose intake, delta wing, single tail
           add(new THREE.CylinderGeometry(0.65, 0.6, 11.2, 10), body, 0, 0, 0, Math.PI / 2, 0, 0);
-          // nose cone / intake shock cone
-          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.2, 10), body);
-          nose.rotation.x = Math.PI / 2; nose.position.set(0, -0.02, -6.3); g.add(nose);
-          // intake ring
-          add(new THREE.CylinderGeometry(0.68, 0.68, 0.6, 10), darkB, 0, -0.02, -4.8, Math.PI/2, 0, 0);
+          // nose (radome/intake lip, no cone)
+          const nose = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 8), body);
+          nose.scale.set(1, 0.9, 1.8); nose.position.set(0, -0.02, -5.9); g.add(nose);
           // cockpit
           add(new THREE.SphereGeometry(0.55, 10, 8), glassB, 0, 0.65, -2.6);
           // true delta wing (two swept panels forming triangle)
@@ -1309,8 +1307,8 @@ export class View3D {
         } else if (t.kind === 'su27') {
           // Su-27 Flanker: large fuselage, blended LERX, twin engines, twin canted tails
           add(new THREE.CylinderGeometry(0.85, 0.75, 13.0, 10), body, 0, 0.15, 0, Math.PI / 2, 0, 0);
-          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.72, 3.4, 10), body);
-          nose.rotation.x = Math.PI / 2; nose.position.set(0, 0.05, -7.4); g.add(nose);
+          const nose = new THREE.Mesh(new THREE.SphereGeometry(0.78, 10, 8), body);
+          nose.scale.set(1, 0.85, 2.0); nose.position.set(0, 0.05, -6.8); g.add(nose);
           add(new THREE.SphereGeometry(0.72, 10, 8), glassB, 0, 0.95, -3.4);
           // blended LERX/body
           for (const side of [-1,1]) {
@@ -1352,8 +1350,8 @@ export class View3D {
         } else {
           // MiG-29 Fulcrum / generic bandit: compact, LERX, twin tails, twin engines close
           add(new THREE.CylinderGeometry(0.8, 0.72, 11.6, 10), body, 0, 0.05, 0, Math.PI / 2, 0, 0);
-          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.8, 10), body);
-          nose.rotation.x = Math.PI / 2; nose.position.set(0, 0.0, -6.7); g.add(nose);
+          const nose = new THREE.Mesh(new THREE.SphereGeometry(0.74, 10, 8), body);
+          nose.scale.set(1, 0.85, 1.9); nose.position.set(0, 0.0, -6.2); g.add(nose);
           add(new THREE.SphereGeometry(0.65, 10, 8), glassB, 0, 0.82, -2.9);
           // LERX
           for (const side of [-1,1]) {
