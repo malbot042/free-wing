@@ -48,7 +48,7 @@ class Game {
     this.newRecord = false;
     this.messageTime = 0;
     this.restart(true);
-    this.maybeDogfightMode();
+    if (!this.maybePracticeMode()) this.maybeDogfightMode();
   }
 
   get gameOver() {
@@ -101,6 +101,47 @@ class Game {
     this.say(`Dogfight: ${count} cazas enemigos en el sector`, 4.0);
   }
 
+  maybePracticeMode() {
+    const world = this.world;
+    if (!world || !world.sc || world.sc.key !== 'practice') return false;
+    const p = this.plane;
+    const vt = p ? p.vehicleType : 'a10';
+    const rw = (world && world.runway) ? world.runway : { x: (p?p.x:0), z: (p?p.z:0) };
+    world.targets = [];
+    const rng = (a,b)=>a + Math.random()*(b-a);
+    const add = (kind,x,yy,z,r=8,h=6,col=[140,140,140]) => {
+      const t = new Target(kind,x,yy,z,r,h,col);
+      if (!['mig21','mig29','su27','bandit'].includes(kind)) { t.y = world.height(x,z); t.baseY = t.y; }
+      world.targets.push(t);
+      return t;
+    };
+    if (vt === 'apache') {
+      for (let i=0;i<4;i++) add('radar', rw.x + rng(-900,900), 0, rw.z + 1800 + i*500, 10, 12, [180,180,190]);
+      this.say('Práctica Apache: elimina los 4 radares', 5.0);
+    } else if (vt === 'a10') {
+      for (let i=0;i<4;i++) add('sam', rw.x + rng(-900,900), 0, rw.z + 1800 + i*450, 10, 8, [110,120,110]);
+      this.say('Práctica A-10: elimina los 4 puestos SAM', 5.0);
+    } else if (vt === 'f18') {
+      this.spawnBandits(2);
+      // keep only the 2 bandits
+      world.targets = world.targets.filter(t => ['mig21','mig29','su27','bandit'].includes(t.kind)).slice(-2);
+      this.say('Práctica F/A-18: derriba 2 cazas enemigos', 5.0);
+    } else if (vt === 'f14') {
+      this.spawnBandits(2);
+      world.targets = world.targets.filter(t => ['mig21','mig29','su27','bandit'].includes(t.kind)).slice(-2);
+      this.say('Práctica F-14: derriba 2 cazas enemigos', 5.0);
+    } else {
+      for (let i=0;i<3;i++) add('vehicle', rw.x + rng(-700,700), 0, rw.z + 1600 + i*400, 6, 3, [90,95,80]);
+      this.say('Práctica: elimina los objetivos', 5.0);
+    }
+    this.defenses = new Defenses();
+    this.nextMissionIn = null;
+    this.missionTime = 0;
+    this.locked = null;
+    this.scanTimer = 0;
+    return true;
+  }
+
   startNextMission() {
     const world = this.world;
     world.startMission(world.mission + 1);
@@ -109,6 +150,7 @@ class Game {
     this.locked = null;
     this.scanTimer = 0;
     this.defenses = new Defenses();
+    if (this.maybePracticeMode()) { this.sound.play("chime", 0.6); return; }
     this.maybeDogfightMode();
     const defenses = world.targets.filter((t) => isDefense(t.kind)).length;
     this.say(`Misión ${world.mission}: ${world.targets.length} objetivos, ${defenses} defensas antiaéreas`, 4.0);
@@ -231,7 +273,7 @@ class Game {
       return;
     }
     if (this.state === TITLE) {
-      const digit = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3 }[code];
+      const digit = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3, Numpad5: 4 }[code];
       if (digit !== undefined) this.loadScenario(digit);
       else if (code === "ArrowLeft" || code === "ArrowRight") {
         this.loadScenario(this.scenarioIndex + (code === "ArrowRight" ? 1 : -1));

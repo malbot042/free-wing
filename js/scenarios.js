@@ -451,4 +451,42 @@ class Pacific extends Scenario {
   }
 }
 
-const SCENARIOS = [new Green(), new Desert(), new Canyon(), new Pacific()];
+class Practice extends Scenario {
+  constructor() {
+    super();
+    this.key = "practice";
+    this.name = "Práctica";
+    this.description = "Campo de entrenamiento: objetivos según la aeronave seleccionada.";
+    this.tile = 80;
+    this.viewTiles = 14;
+    this.fogStart = 500;
+    this.startAltitude = 250;
+    this.cloudBase = 320;
+    this.skyTop = [85, 145, 225];
+    this.haze = [190, 215, 235];
+    this.mountain = [110, 140, 150];
+    this.mountainScale = 0.2;
+    this.water = [60, 115, 175];
+    this.groups = [];
+    this.defenses = [];
+  }
+  height(x, z) {
+    return 2 + 6 * noise(x / 900, z / 900, 7) + 2 * noise(x / 220, z / 220, 9);
+  }
+  style(i, j, heights, rng) {
+    const g = rng.choice([[110, 150, 82], [98, 140, 74], [122, 158, 86]]);
+    return ["field", shade(g, rng.uniform(0.95, 1.05))];
+  }
+  decorate(i, j, kind, rng, ground) {
+    const objects = [];
+    if (rng.random() < 0.03) objects.push(this.cloud(rng, (i + 0.5) * this.tile, (j + 0.5) * this.tile));
+    if (rng.random() < 0.08) objects.push(this.tree(rng, this.spot(i, j, rng), ground, [[55, 115, 50], [40, 100, 45]], 0.2));
+    return objects;
+  }
+  placeTargets(world, rng, mission = 1) {
+    // Filled by game according to selected vehicle.
+    return [];
+  }
+}
+
+const SCENARIOS = [new Green(), new Desert(), new Canyon(), new Pacific(), new Practice()];

@@ -481,6 +481,9 @@ export class View3D {
         const fin = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.8, 2.0), mat(body));
         fin.position.set(side * 1.5, 1.4, 5.8);
         g.add(fin);
+        // distinctive tail marking
+        addBox([0.27, 0.5, 1.2], mat([180, 40, 40]), side * 1.5, 2.1, 5.9);
+        addBox([0.27, 0.2, 1.2], mat([240, 240, 235]), side * 1.5, 1.75, 5.9);
       }
       // cockpit
       const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.8, 10, 8), mat(glass));
@@ -555,6 +558,9 @@ export class View3D {
         fin.position.set(side * 1.1, 1.1, 4.8);
         fin.rotation.z = side * 0.35;
         g.add(fin);
+        // distinctive marking
+        addBox([0.22, 0.45, 1.0], mat([240, 200, 40]), side * 1.25, 1.8, 4.9);
+        addBox([0.22, 0.18, 1.0], mat([30, 45, 90]), side * 1.2, 1.5, 4.9);
       }
       // engines close together
       for (const side of [-1, 1]) {
