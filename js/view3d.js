@@ -324,6 +324,7 @@ export class View3D {
     this.rotorParts = [];
     this.gearMeshes = [];
     this.afterburnerMeshes = [];
+    this.wingSweepParts = [];
 
     if (vehicleType === 'apache') {
       const body = col([88, 102, 78]);
@@ -436,16 +437,19 @@ export class View3D {
       const glove = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.45, 5.2), mat(body));
       glove.position.set(0, 0.1, 0.2);
       g.add(glove);
-      // swept wings
+      // variable-sweep wings (F-14): open at low speed, swept at high/supersonic
       for (const side of [-1, 1]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 2.1, 0.05, 1.0); // wing root pivot
         const wing = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.35, 2.2), mat(body));
-        wing.position.set(side * 4.8, 0.05, 2.2);
-        wing.rotation.y = side * -0.55; // swept back
-        g.add(wing);
+        wing.position.set(side * 2.7, 0, 1.2);
+        pivot.add(wing);
         const tip = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.8, 1.4), mat(dark));
-        tip.position.set(side * 7.2, 0.1, 3.6);
-        tip.rotation.y = side * -0.55;
-        g.add(tip);
+        tip.position.set(side * 5.1, 0.05, 2.4);
+        pivot.add(tip);
+        pivot.rotation.y = side * -0.15; // initial (will be animated)
+        g.add(pivot);
+        this.wingSweepParts.push({ pivot, side });
       }
       // twin engine nacelles
       for (const side of [-1, 1]) {
@@ -1292,6 +1296,12 @@ export class View3D {
     for (const gm of (this.gearMeshes || [])) gm.visible = !!p.gearDown;
     const afterburner = (p.vehicleType !== 'apache') && p.throttle > 0.9 && p.fuel > 0;
     for (const m of (this.afterburnerMeshes || [])) m.visible = afterburner;
+    // F-14 variable-sweep wings: open at low speed, swept at sonic/supersonic
+    if (this.wingSweepParts && this.wingSweepParts.length) {
+      const t = (p.vehicleType === 'f14') ? clamp((p.speed - 150) / (343 - 150), 0, 1) : 0;
+      const sweep = 0.05 + t * 0.72;
+      for (const w of this.wingSweepParts) w.pivot.rotation.y = w.side * -sweep;
+    }
 
     const night = this.look && this.look.night;
     for (const light of this.navLights) light.visible = Boolean(night);

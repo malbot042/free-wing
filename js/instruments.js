@@ -27,8 +27,9 @@ function polar(center, radius, d) {
   return [center[0] + Math.sin(a) * radius, center[1] - Math.cos(a) * radius];
 }
 
-function speedAngle(kmh) {
-  return -SPEED_SWEEP / 2 + (clamp(kmh, 0, SPEED_DIAL_MAX) / SPEED_DIAL_MAX) * SPEED_SWEEP;
+function speedAngle(kmh, maxKmh = SPEED_DIAL_MAX) {
+  const m = Math.max(1, maxKmh);
+  return -SPEED_SWEEP / 2 + (clamp(kmh, 0, m) / m) * SPEED_SWEEP;
 }
 
 function centeredText(ctx, font, text, color, pos) {
@@ -62,12 +63,14 @@ class Instruments {
   }
 
   /** Size the gauges to the window; rebuilt only when the window changes. */
-  layout() {
+  layout(vehicleType = this._vehicleType || 'a10') {
     const w = C.WIDTH, h = C.HEIGHT;
     const r = Math.trunc(Math.max(30, Math.min(64, h * 0.1, (w - 40) / 20)));
-    const key = `${w}x${h}x${r}`;
+    const key = `${w}x${h}x${r}x${vehicleType}`;
     if (this.size === key) return;
     this.size = key;
+    this._vehicleType = vehicleType;
+    this._spec = (typeof VEHICLE_SPECS !== 'undefined' && VEHICLE_SPECS[vehicleType]) || null;
     this.r = r;
     this.gap = Math.max(6, Math.trunc(r * 0.45));
     this.labelH = Math.max(15, Math.trunc(r * 0.4));
@@ -140,15 +143,22 @@ class Instruments {
     const g = face.getContext("2d");
     const center = [r, r];
     const band = Math.max(3, Math.trunc(r / 12));
-    const stall = C.STALL_SPEED * 3.6, top = C.MAX_SPEED * 3.6;
-    this.arc(g, center, r - 8, speedAngle(stall), speedAngle(CRUISE_LIMIT), I_GREEN, band);
-    this.arc(g, center, r - 8, speedAngle(CRUISE_LIMIT), speedAngle(top), I_AMBER, band);
-    drawLine(g, I_RED, polar(center, r - 14, speedAngle(top)), polar(center, r - 3, speedAngle(top)), 3);
-    for (let kmh = 0; kmh <= SPEED_DIAL_MAX; kmh += 20) {
-      const major = kmh % 100 === 0;
-      const a = speedAngle(kmh);
+    const spec = this._spec;
+    const maxMs = spec ? spec.maxSpeed : C.MAX_SPEED;
+    const stallMs = spec ? (spec.stallSpeed || (spec.type==='heli'?0:C.STALL_SPEED)) : C.STALL_SPEED;
+    const top = Math.max(100, maxMs * 3.6);
+    const dialMax = this.speedDialMax = Math.ceil((top * 1.15) / 100) * 100; // nice round dial
+    const cruise = top * 0.82;
+    const stall = stallMs * 3.6;
+    this.arc(g, center, r - 8, speedAngle(stall, dialMax), speedAngle(cruise, dialMax), I_GREEN, band);
+    this.arc(g, center, r - 8, speedAngle(cruise, dialMax), speedAngle(top, dialMax), I_AMBER, band);
+    drawLine(g, I_RED, polar(center, r - 14, speedAngle(top, dialMax)), polar(center, r - 3, speedAngle(top, dialMax)), 3);
+    const step = dialMax > 1200 ? 100 : 20;
+    for (let kmh = 0; kmh <= dialMax; kmh += step) {
+      const major = kmh % (dialMax > 1200 ? 200 : 100) === 0;
+      const a = speedAngle(kmh, dialMax);
       drawLine(g, I_TICK, polar(center, r - (major ? 13 : 8), a), polar(center, r - 4, a), major ? 2 : 1);
-      if (major) centeredText(g, this.fontDial, String(kmh / 100), I_TICK, polar(center, r * 0.62, a));
+      if (major) centeredText(g, this.fontDial, String(Math.round(kmh / 100)), I_TICK, polar(center, r * 0.62, a));
     }
     centeredText(g, this.fontDial, "km/h", I_LABEL, [r, r + r * 0.4]);
     centeredText(g, this.fontDial, "x100", I_LABEL, [r, r - r * 0.35]);
@@ -197,7 +207,7 @@ class Instruments {
 
   draw(ctx, plane, groundH, target = null, game = null) {
     if (!this.visible) return;
-    this.layout();
+    this.layout(plane ? plane.vehicleType : 'a10');
     const r = this.r;
     roundRectPath(ctx, this.rect.x, this.rect.y, this.rect.w, this.rect.h, Math.max(6, Math.trunc(r / 5)));
     ctx.fillStyle = I_PANEL;
@@ -209,7 +219,7 @@ class Instruments {
     const heading = plane.headingDeg;
     const [speedC, attC, altC, hdgC] = this.centers;
 
-    this.drawNeedleGauge(ctx, this.speedFace, speedC, [[speedAngle(kmh), 0.8, 3]]);
+    this.drawNeedleGauge(ctx, this.speedFace, speedC, [[speedAngle(kmh, this.speedDialMax || SPEED_DIAL_MAX), 0.8, 3]]);
     this.drawAttitude(ctx, attC, deg(plane.pitch), deg(plane.roll));
     this.drawNeedleGauge(ctx, this.altFace, altC, [
       [((altitude % 10000) / 10000) * 360, 0.5, 5], // thousands
