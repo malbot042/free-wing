@@ -1037,18 +1037,31 @@ class Instruments {
     const statusCol = alive ? (isDefense(target.kind) ? amber : green) : red;
 
     // miniatura de avión objetivo
-    if (['bandit','f16','mirage','typhoon'].includes(target.kind)) {
+    if (['bandit','mig21','mig29','su27'].includes(target.kind)) {
       const ax = cx, ay = m.y + 38;
       ctx.save();
       ctx.strokeStyle = statusCol; ctx.lineWidth = 1.4;
-      // fuselaje
-      ctx.beginPath(); ctx.moveTo(ax, ay - 12); ctx.lineTo(ax + 3, ay - 5); ctx.lineTo(ax + 3, ay + 7); ctx.lineTo(ax - 3, ay + 7); ctx.lineTo(ax - 3, ay - 5); ctx.closePath(); ctx.stroke();
-      // alas
-      ctx.beginPath(); ctx.moveTo(ax - 12, ay + 1); ctx.lineTo(ax - 3, ay - 2); ctx.lineTo(ax + 3, ay - 2); ctx.lineTo(ax + 12, ay + 1); ctx.lineTo(ax + 8, ay + 4); ctx.lineTo(ax + 3, ay + 2); ctx.lineTo(ax - 3, ay + 2); ctx.lineTo(ax - 8, ay + 4); ctx.closePath(); ctx.stroke();
-      // estabilizador
-      ctx.beginPath(); ctx.moveTo(ax - 5, ay + 7); ctx.lineTo(ax + 5, ay + 7); ctx.lineTo(ax + 4, ay + 10); ctx.lineTo(ax - 4, ay + 10); ctx.closePath(); ctx.stroke();
-      // deriva
-      ctx.beginPath(); ctx.moveTo(ax, ay + 4); ctx.lineTo(ax, ay + 9); ctx.stroke();
+      if (target.kind === 'mig21') {
+        // MiG-21: delta wing, single tail
+        ctx.beginPath(); ctx.moveTo(ax, ay - 12); ctx.lineTo(ax + 2.5, ay - 5); ctx.lineTo(ax + 2.5, ay + 7); ctx.lineTo(ax - 2.5, ay + 7); ctx.lineTo(ax - 2.5, ay - 5); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax - 12, ay + 4); ctx.lineTo(ax - 2.5, ay - 2); ctx.lineTo(ax + 2.5, ay - 2); ctx.lineTo(ax + 12, ay + 4); ctx.lineTo(ax + 2.5, ay + 4); ctx.lineTo(ax - 2.5, ay + 4); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax - 4, ay + 7); ctx.lineTo(ax + 4, ay + 7); ctx.lineTo(ax + 3, ay + 10); ctx.lineTo(ax - 3, ay + 10); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax, ay + 4); ctx.lineTo(ax, ay + 9); ctx.stroke();
+      } else if (target.kind === 'su27') {
+        // Su-27: large twin-tail, swept wings
+        ctx.beginPath(); ctx.moveTo(ax, ay - 13); ctx.lineTo(ax + 3, ay - 6); ctx.lineTo(ax + 3, ay + 8); ctx.lineTo(ax - 3, ay + 8); ctx.lineTo(ax - 3, ay - 6); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax - 13, ay + 2); ctx.lineTo(ax - 3, ay - 2); ctx.lineTo(ax + 3, ay - 2); ctx.lineTo(ax + 13, ay + 2); ctx.lineTo(ax + 9, ay + 5); ctx.lineTo(ax + 3, ay + 3); ctx.lineTo(ax - 3, ay + 3); ctx.lineTo(ax - 9, ay + 5); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax - 6, ay + 8); ctx.lineTo(ax + 6, ay + 8); ctx.lineTo(ax + 5, ay + 11); ctx.lineTo(ax - 5, ay + 11); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax - 2, ay + 5); ctx.lineTo(ax - 3, ay + 10); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax + 2, ay + 5); ctx.lineTo(ax + 3, ay + 10); ctx.stroke();
+      } else {
+        // MiG-29 / bandit: twin-tail, swept wings
+        ctx.beginPath(); ctx.moveTo(ax, ay - 12); ctx.lineTo(ax + 3, ay - 5); ctx.lineTo(ax + 3, ay + 7); ctx.lineTo(ax - 3, ay + 7); ctx.lineTo(ax - 3, ay - 5); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax - 12, ay + 1); ctx.lineTo(ax - 3, ay - 2); ctx.lineTo(ax + 3, ay - 2); ctx.lineTo(ax + 12, ay + 1); ctx.lineTo(ax + 8, ay + 4); ctx.lineTo(ax + 3, ay + 2); ctx.lineTo(ax - 3, ay + 2); ctx.lineTo(ax - 8, ay + 4); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax - 5, ay + 7); ctx.lineTo(ax + 5, ay + 7); ctx.lineTo(ax + 4, ay + 10); ctx.lineTo(ax - 4, ay + 10); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax - 2, ay + 4); ctx.lineTo(ax - 2, ay + 9); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax + 2, ay + 4); ctx.lineTo(ax + 2, ay + 9); ctx.stroke();
+      }
       ctx.restore();
     } else {
       this.drawTargetIcon(ctx, target, cx, m.y + 34, Math.min(14, m.h * 0.14), statusCol);

@@ -72,7 +72,7 @@ class Game {
     const world = this.world;
     if (!world || !world.targets) return;
     const p = this.plane;
-    const types = ['f16', 'mirage', 'typhoon', 'bandit'];
+    const types = ['mig29', 'su27', 'mig21', 'mig29'];
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2;
       const r = 1800 + i * 250;
@@ -81,13 +81,13 @@ class Game {
       const y = 500 + (i % 3) * 120;
       const kind = types[i % types.length];
       const t = new Target(kind, x, y, z, 10, 5, [120,140,160]);
-      t.moveSpeed = (kind === 'typhoon' ? 170 : kind === 'f16' ? 160 : kind === 'mirage' ? 155 : 140) + i * 8;
+      t.moveSpeed = (kind === 'su27' ? 185 : kind === 'mig29' ? 170 : kind === 'mig21' ? 160 : 145) + i * 8;
       t.routeRadius = 900 + (i % 4) * 250;
       t.routeCenter = [p.x + Math.cos(a) * 1200, p.z + Math.sin(a) * 1200];
       t.baseAlt = y;
       t._angle = a;
       t.aimYaw = a + Math.PI / 2;
-      t.nato = true;
+      t.enemy = true;
       world.targets.push(t);
     }
   }
