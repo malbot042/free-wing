@@ -274,7 +274,10 @@ class Plane {
     const response = this.onGround ? C.GROUND_ENGINE_RESPONSE : C.ENGINE_RESPONSE;
     // Thrust and drag are limited, so a steep climb bleeds speed like in a real A-10
     const engine = clamp((target - this.speed) * response, -C.ENGINE_MAX_DECEL, C.ENGINE_MAX_ACCEL);
-    let accel = engine - GRAVITY * Math.sin(this.pitch);
+    let gravityDrag = GRAVITY * Math.sin(this.pitch);
+    // arcade assist: allow loops when player keeps pulling
+    if (pitchIn && Math.abs(pitchIn) > 0.01 && !this.onGround) gravityDrag *= 0.45;
+    let accel = engine - gravityDrag;
     if (this.onGround) {
       const rolling = 0.8;
       const brakes = this.parkingBrake ? 10.0 : (this.throttle < 0.15 ? 1.2 : 0);
@@ -290,7 +293,9 @@ class Plane {
 
     // Vertical speed: along the nose, minus height lost in steep turns and when too slow
     const stallRef = (spec&&spec.stallSpeed)||C.STALL_SPEED;
-    const lift = clamp((this.speed - stallRef * 0.6) / Math.max(1, stallRef * 0.4), 0, 1);
+    let lift = clamp((this.speed - stallRef * 0.6) / Math.max(1, stallRef * 0.4), 0, 1);
+    // allow intentional loops: don't punish an active pitch maneuver as hard
+    if (pitchIn && Math.abs(pitchIn) > 0.01) lift = Math.max(lift, 0.55);
     this.vy = this.speed * Math.sin(this.pitch) - (1 - Math.cos(this.bank)) * 9 - (1 - lift) * 12;
     const horizontal = this.speed * Math.cos(this.pitch);
     this.x += Math.sin(this.yaw) * horizontal * dt;
