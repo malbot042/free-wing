@@ -2,7 +2,7 @@
 
 Simulador arcade para navegador de un **A-10 Thunderbolt II** y un **AH-64 Apache** (evolución de *Alas Libres*), con vista 3D en three.js. Vuelas en tres escenarios infinitos y cumples misiones de ataque a tierra con cañón GAU-8, misiles Maverick, bombas Mk-82 y cohetes Hydra, mientras las defensas antiaéreas te disparan. Elige el vehículo en la pantalla de selección de misión.
 
-Es HTML y JavaScript puro, sin dependencias ni paso de compilación: Canvas 2D para el dibujo y Web Audio para el sonido, que se genera por código.
+Es HTML y JavaScript puro, sin dependencias ni paso de compilación: Canvas 2D para el HUD/instrumentos y Web Audio para el sonido, que se genera por código.
 
 ## Cómo jugar
 
@@ -15,34 +15,39 @@ python3 -m http.server 8000
 # y abre http://localhost:8000
 ```
 
-En la pantalla de título eliges el escenario con **1**, **2** o **3** (o con las flechas) y pulsas **Espacio**. Empiezas en el aire sobre la pista. El sonido arranca con la primera tecla que pulses, porque los navegadores no permiten reproducir audio antes.
+En la pantalla de título eliges el escenario con **1**, **2** o **3** (o con las flechas) y el vehículo (A-10 / Apache), y pulsas **Espacio**. La misión empieza en **pista, listo para despegar** (el A-10 con tren abajo y freno de parking; el Apache en el **helipuerto**). El sonido arranca con la primera tecla que pulses, porque los navegadores no permiten reproducir audio antes.
 
 | Tecla | Acción |
 |---|---|
 | Flecha abajo / arriba | Subir / bajar el morro (como un joystick; se puede invertir en Opciones) |
-| Flecha izquierda / derecha | Girar: el avión se ladera y vira |
-| A / D | Girar el avión sobre su eje (sin virar); al soltar vuelve a nivel si «Estabilizar al soltar» está activo |
-| Q / E | Tonel de esquiva de 360° con deriva lateral, más suave y amplio |
-| W / S | Más / menos motor (en tierra, S frena) |
+| Flecha izquierda / derecha | Girar / alabeo (A-10: ladea y vira; Apache: cíclico lateral) |
+| A / D | A-10: giro sobre el eje (sin virar). Apache: pedales de yaw |
+| Q / E | A-10: tonel de esquiva 360° con deriva lateral. Apache: acelerar / frenar velocidad de avance (se mantiene; permite reversa) |
+| W / S | A-10: más / menos motor. Apache: colectivo (subir / bajar) |
 | Espacio | Disparar el arma seleccionada (cañón: mantener) |
 | M | Disparar el arma seleccionada (alternativa) |
-| X | Rotar armamento: Cañón GAU-8, Maverick, bombas Mk-82, cohetes Hydra |
-| Tab | Cambiar de blanco fijado |
+| X / Shift+X | Cambiar armamento siguiente / anterior: Cañón GAU-8, Maverick, bombas Mk-82, cohetes Hydra |
+| Tab / Shift+Tab | Cambiar al blanco siguiente / anterior (empieza por el más cercano) |
 | F | Soltar bengalas |
+| G | Tren de aterrizaje (A-10) |
+| P | Freno de parking (y rearme/repostaje/reparación en pista o helipuerto, detenido) |
 | H | HUD del casco: cicla apagado, verde, rojo, amarillo, blanco (velocidad, altitud, horizonte) |
 | V | Cambiar vista: persecución, objetivo del radar y frontal |
 | Z | Zoom del radar: acerca, aleja, vuelve al estado inicial |
 | I | Mostrar u ocultar instrumentos y radar |
 | N | Activar o silenciar el sonido |
+| T | Visor nocturno/térmico (intensifica luz verde y resalta firma térmica de objetivos) |
+| Numpad 1-9 | Fijar vista alrededor de la aeronave (queda fija) |
+| Numpad 0 | Volver a la vista normal de pilotaje |
 | O | Opciones (en el título y en pausa) |
-| P o Esc | Pausa (Q en pausa: volver al menú) |
+| Esc | Pausa (Q en pausa: volver al menú) |
 | R | Salir con el siguiente avión tras estrellarte |
 
 La página ocupa toda la ventana y la vista se adapta al tamaño.
 
 ### AH-64 Apache
 
-En el menú de selección puedes elegir **AH-64 Apache**. Controles: `W/S` colectivo (subir/bajar), flechas cíclico (pitch/roll), `A/D` pedales de yaw, `Q/E` yaw rápido. El resto de armas, HUD y misiones se comparten con el A-10.
+En el menú de selección puedes elegir **AH-64 Apache**. Controles: `W/S` colectivo (subir/bajar), flechas cíclico (pitch/roll), `A/D` pedales de yaw, `Q/E` velocidad de avance/freno (mantenida). El Apache opera desde el **helipuerto** y muestra indicadores **MOT** (avance) y **ROT** (rotor/colectivo) en el panel. El resto de armas, HUD y misiones se comparten con el A-10.
 
 ## Misiones, aviones y récords
 
@@ -55,7 +60,9 @@ En el menú de selección puedes elegir **AH-64 Apache**. Controles: `W/S` colec
 
 1. **Valle verde:** campos, bosques, lagos y casas. Objetivos: convoyes, depósitos de combustible y una torre de radio.
 2. **Desierto:** dunas suaves y algún oasis con palmeras. Objetivos: una refinería y torres de petróleo.
-3. **Cañón:** una meseta surcada por cañones sinuosos con un río en el fondo. Chocar con una pared es estrellarse, pero también te cubren del fuego enemigo.
+3. **Cañón:** una meseta surcada por cañones sinuosos con un río en el fondo. Chocar con una pared es estrellarte, pero también te cubren del fuego enemigo.
+
+Los elementos del escenario (casas, árboles, objetivos) pueden **destruirse** y dejan restos/marca quemada.
 
 ## Armas
 
@@ -64,6 +71,8 @@ En el menú de selección puedes elegir **AH-64 Apache**. Controles: `W/S` colec
 - **Bombas Mk-82 (6):** caída libre. El círculo **CCIP** marca dónde caería una bomba soltada en ese momento.
 - **Cohetes Hydra (38):** sin guía, en ráfagas de 4. Apunta con la retícula naranja.
 
+El panel de **ARMAMENTO** muestra el arma seleccionada y la munición en grande.
+
 ## Defensas enemigas
 
 - **Antiaéreos (AAA):** ráfagas de flak que estallan cerca del avión. Alcance de unos 2 km.
@@ -71,9 +80,13 @@ En el menú de selección puedes elegir **AH-64 Apache**. Controles: `W/S` colec
 - **La pista es zona segura:** a menos de 2,5 km de ella no te disparan y los misiles pierden el blanco.
 - **Daños:** la barra INTEG marca la integridad. Por debajo de la mitad el motor echa humo y pierde empuje.
 
-## Pista, combustible y reparación
+## Pista, helipuerto, combustible y reparación
 
-Aterriza en la pista y frena hasta pararte: se llenan el depósito, las armas y las bengalas, y se repara el avión. Con el avión alineado, por debajo de 340 km/h y a menos de 8 km aparece una guía de aproximación tipo ILS, y junto a cada cabecera hay luces PAPI.
+El A-10 despega/aterriza en la **pista** (con tren `G` bajado). El Apache despega/aterriza en el **helipuerto**. Detente y activa el **freno de parking (`P`)** en pista/helipuerto para rellenar depósito, armas y bengalas, y reparar el avión. Con el avión alineado, por debajo de 340 km/h y a menos de 8 km aparece una guía de aproximación tipo ILS, y junto a cada cabecera hay luces PAPI.
+
+## Alertas y avisos
+
+El simulador emite pitidos y muestra avisos en el panel de misión cuando hay peligro (por ejemplo: proximidad de suelo, tren abajo a velocidad/altura, obstáculo en trayectoria a menos de 1 km, misil, pérdida, combustible bajo, etc.).
 
 ## Opciones
 

@@ -1013,7 +1013,7 @@ function setFullscreen(on) {
 const GAME_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "KeyW", "KeyS",
   "KeyA", "KeyD", "KeyQ", "KeyE", "Enter", "Escape", "KeyM", "KeyX", "KeyF", "KeyV", "KeyH", "KeyI", "KeyN",
   "KeyO", "KeyP", "KeyR", "KeyT", "KeyG", "KeyZ",
-  "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9"]);
+  "Numpad0", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9"]);
 
 function run() {
   const canvas = document.getElementById("game");

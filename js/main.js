@@ -112,6 +112,19 @@ function run() {
   game.ui = new Menus(game, keys);
   game.ui.scenario = game.scenarioIndex;
 
+  const numpadLookMap = {
+    Numpad1: { yaw:  Math.PI * 0.75, pitch: 0 },
+    Numpad2: { yaw:  Math.PI,        pitch: 0 },
+    Numpad3: { yaw: -Math.PI * 0.75, pitch: 0 },
+    Numpad4: { yaw:  Math.PI / 2,    pitch: 0 },
+    Numpad5: { yaw: 0,               pitch: 0.75 }, // from above
+    Numpad6: { yaw: -Math.PI / 2,    pitch: 0 },
+    Numpad7: { yaw:  Math.PI * 0.25, pitch: 0 },
+    Numpad8: { yaw: 0,               pitch: -0.15 }, // forward/behind chase
+    Numpad9: { yaw: -Math.PI * 0.25, pitch: 0 },
+  };
+  let latchedLook = null;
+
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
     if (GAME_KEYS.has(e.code)) e.preventDefault();
@@ -122,6 +135,8 @@ function run() {
     }
     keys.add(e.code);
     if (e.repeat) return;
+    if (numpadLookMap[e.code]) { latchedLook = numpadLookMap[e.code]; return; }
+    if (e.code === 'Numpad0') { latchedLook = null; return; }
     if (e.code === 'Escape') game.ui.openPause();
     else game.handleKey(e.code, e);
   });
@@ -139,22 +154,8 @@ function run() {
     const dt = Math.min((now - last) / 1000, 0.05); // cap dt so a stall doesn't jump the plane
     last = now;
     try {
-      // Numpad look-around (orbit view around the aircraft)
-      const lookMap = {
-        Numpad1: { yaw:  Math.PI * 0.75, pitch: 0 },
-        Numpad2: { yaw:  Math.PI,        pitch: 0 },
-        Numpad3: { yaw: -Math.PI * 0.75, pitch: 0 },
-        Numpad4: { yaw:  Math.PI / 2,    pitch: 0 },
-        Numpad5: { yaw: 0,               pitch: 0.75 }, // from above
-        Numpad6: { yaw: -Math.PI / 2,    pitch: 0 },
-        Numpad7: { yaw:  Math.PI * 0.25, pitch: 0 },
-        Numpad8: { yaw: 0,               pitch: -0.15 }, // forward/behind chase
-        Numpad9: { yaw: -Math.PI * 0.25, pitch: 0 },
-      };
-      game.lookAround = null;
-      for (const [code, dir] of Object.entries(lookMap)) {
-        if (keys.has(code)) { game.lookAround = dir; break; }
-      }
+      // Numpad look-around (latched): 1-9 fija vista, 0 vuelve a vista normal
+      game.lookAround = latchedLook;
 
       let axial = key("KeyD") - key("KeyA");
       let speedIn = 0;
