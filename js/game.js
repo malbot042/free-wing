@@ -18,6 +18,7 @@ class Game {
     this.watch = null; // projectile followed by the weapon camera
     this.watchHold = 0; // seconds to keep looking at where it exploded
     this.nightVision = false;
+    this.allies = [];
     this.camera = new Camera();
     this.plane = new Plane();
     this.instruments = new Instruments();
@@ -65,6 +66,7 @@ class Game {
         world.targets.push(t);
       }
     }
+    this.spawnWingmen();
   }
 
   get gameOver() {
@@ -176,6 +178,102 @@ class Game {
     }
   }
 
+  spawnWingmen() {
+    this.allies = [];
+    const p = this.plane; const world = this.world; if (!p||!world) return;
+    const vt = p.vehicleType || 'a10';
+    const rw = world.runway || {x:p.x,z:p.z};
+    const isStrike = (vt==='a10'||vt==='apache');
+    const isFighter = (vt==='f14'||vt==='f18');
+    if (isStrike) {
+      // CAP wingmen protecting strike aircraft
+      const types = ['f14','f18'];
+      for (let i=0;i<2;i++) {
+        this.allies.push({ kind:types[i%2], x:p.x + (i? -250:250), y:p.y+120, z:p.z - 300 - i*120, yaw:p.yaw, speed:180, hp:20, alive:true, role:'cap', fireCd:1+i*0.3, name:types[i%2].toUpperCase()+' wingman' });
+      }
+      this.say('Cobertura aérea aliada en posición.', 3.0);
+    } else if (isFighter) {
+      // strike wingmen going for ground targets
+      const types = ['a10','apache'];
+      for (let i=0;i<2;i++) {
+        this.allies.push({ kind:types[i%2], x:rw.x + (i? -120:120), y: (types[i%2]==='apache'?120:180), z:rw.z + 300 + i*80, yaw:0, speed: types[i%2]==='apache'?55:120, hp:24, alive:true, role:'strike', fireCd:2+i*0.5, name:types[i%2].toUpperCase()+' strike' });
+      }
+      this.say('Paquete de ataque aliado despegando. Da cobertura.', 3.0);
+    }
+  }
+
+  updateAllies(dt) {
+    if (!this.allies || !this.world || !this.plane) return;
+    const p = this.plane; const world=this.world;
+    for (const a of this.allies) {
+      if (!a.alive) continue;
+      a.fireCd = Math.max(0, (a.fireCd||0)-dt);
+      if (a.role === 'cap') {
+        // engage enemy fighters first, else orbit player
+        const enemies = world.targets.filter(t=>t.alive && ['mig21','mig29','su27','bandit'].includes(t.kind));
+        let tx=p.x, ty=p.y+120, tz=p.z, target=null, spd=190;
+        if (enemies.length) {
+          target = enemies.reduce((best,t)=>{ const d=Math.hypot(t.x-a.x,t.y-a.y,t.z-a.z); return (!best||d<best.d)?{t,d}:best; },null).t;
+          tx=target.x; ty=target.y; tz=target.z; spd=220;
+        } else {
+          // orbit around player
+          a._ang = (a._ang||0) + dt*0.25;
+          tx = p.x + Math.cos(a._ang)*(a._r||700);
+          tz = p.z + Math.sin(a._ang)*(a._r||700);
+          ty = p.y + 150;
+        }
+        const dx=tx-a.x, dz=tz-a.z, dy=ty-a.y;
+        const dist=Math.hypot(dx,dy,dz)||1;
+        const want=Math.atan2(dx,dz);
+        let dyaw=mod(want-a.yaw+Math.PI,TAU)-Math.PI;
+        a.yaw += clamp(dyaw, -1.2*dt, 1.2*dt);
+        a.speed = clamp(spd, 120, 260);
+        a.x += Math.sin(a.yaw)*a.speed*dt;
+        a.z += Math.cos(a.yaw)*a.speed*dt;
+        a.y += clamp(dy-a.y, -50*dt, 50*dt);
+        // fire at enemy fighter
+        if (target && a.fireCd<=0) {
+          const d2=Math.hypot(target.x-a.x,target.y-a.y,target.z-a.z);
+          if (d2 < 1200 && Math.abs(dyaw) < 0.25) {
+            a.fireCd = 0.35 + Math.random()*0.3;
+            if (Math.random() < 0.35) {
+              target.damage ? target.damage(3) : (target.hp -= 3);
+              if (target.hp <= 0 && target.alive) { target.alive=false; this.score += (TARGET_SPECS[target.kind]||[0,100])[1]||100; }
+              if (this.effects && this.effects.flash) this.effects.flash(target.x,target.y,target.z,2.0);
+            }
+          }
+        }
+      } else if (a.role === 'strike') {
+        // go low, attack ground primary targets (SAM/radar/tank/aaa), avoid flying high
+        const grounds = world.targets.filter(t=>t.alive && t.mainObjective && !['mig21','mig29','su27','bandit'].includes(t.kind));
+        let tx=p.x+600, tz=p.z+2600, ty=80, target=null;
+        if (grounds.length) {
+          target = grounds.reduce((best,t)=>{ const d=Math.hypot(t.x-a.x,t.z-a.z); return (!best||d<best.d)?{t,d}:best; },null).t;
+          tx=target.x; tz=target.z; ty = world.height(tx,tz) + (a.kind==='apache'?60:90);
+        }
+        const dx=tx-a.x, dz=tz-a.z;
+        const dist=Math.hypot(dx,dz)||1;
+        const want=Math.atan2(dx,dz);
+        let dyaw=mod(want-a.yaw+Math.PI,TAU)-Math.PI;
+        a.yaw += clamp(dyaw, -0.8*dt, 0.8*dt);
+        a.x += Math.sin(a.yaw)*a.speed*dt;
+        a.z += Math.cos(a.yaw)*a.speed*dt;
+        a.y += clamp(ty-a.y, -30*dt, 30*dt);
+        if (target && a.fireCd<=0 && dist < 900) {
+          a.fireCd = 0.8 + Math.random()*0.5;
+          if (Math.random() < 0.45) {
+            target.damage ? target.damage(4) : (target.hp -= 4);
+            this.effects && this.effects.flash(target.x, target.y+2, target.z, 2.0);
+            if (target.hp <= 0 && target.alive) { target.alive=false; this.score += (TARGET_SPECS[target.kind]||[0,100])[1]||100; }
+          }
+        }
+      }
+      // keep above terrain
+      const gh = world.height(a.x, a.z);
+      if (a.y < gh + 30) a.y = gh + 30;
+    }
+  }
+
   startNextMission() {
     const world = this.world;
     world.startMission(world.mission + 1);
@@ -200,6 +298,7 @@ class Game {
         world.targets.push(t);
       }
     }
+    this.spawnWingmen();
     const defenses = world.targets.filter((t) => isDefense(t.kind)).length;
     const mains = world.targets.filter((t) => t.mainObjective).length;
     const role = (vt==='a10'||vt==='apache')
@@ -540,6 +639,7 @@ class Game {
         if (this.nextMissionIn <= 0) this.startNextMission();
       }
       this.updateMissionReturn();
+      this.updateAllies(dt);
     }
     const gunSelected = SECONDARY[this.secondary][0] === "gun";
     const firing = fire && gunSelected && this.state === FLYING && this.gun.rounds > 0;

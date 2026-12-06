@@ -313,6 +313,8 @@ export class View3D {
   buildTargets() {
     this.targetGroup = new THREE.Group();
     this.scene.add(this.targetGroup);
+    this.allyGroup = new THREE.Group();
+    this.scene.add(this.allyGroup);
   }
 
   buildPlane(vehicleType = 'a10') {
@@ -1045,6 +1047,35 @@ export class View3D {
 
   // --- Targets and the runway ---
 
+  updateAllies(game) {
+    const allies = (game && game.allies) || [];
+    if (!this.allyGroup) { this.allyGroup = new THREE.Group(); this.scene.add(this.allyGroup); this._allyCount = -1; }
+    if (this._allyCount !== allies.length) {
+      while (this.allyGroup.children.length) {
+        const c = this.allyGroup.children.pop();
+        c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+      }
+      this._allyCount = allies.length;
+      for (const a of allies) {
+        const g = new THREE.Group();
+        const bodyMat = new THREE.MeshLambertMaterial({ color: a.role === 'cap' ? 0x4a8fd8 : 0x6fa86a });
+        const dark = new THREE.MeshLambertMaterial({ color: 0x334455 });
+        const fus = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.6, 9, 8), bodyMat); fus.rotation.x = Math.PI/2; g.add(fus);
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.6, 2.2, 8), bodyMat); nose.rotation.x = Math.PI/2; nose.position.set(0,-0.05,-5.2); g.add(nose);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(8, 0.15, 2.2), dark); wing.position.set(0,0,0.2); g.add(wing);
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 1.2), dark); tail.position.set(0,0.15,4.2); g.add(tail);
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.8, 1.4), dark); fin.position.set(0,0.9,4.2); g.add(fin);
+        g.userData.ally = a;
+        this.allyGroup.add(g);
+      }
+    }
+    for (const g of this.allyGroup.children) {
+      const a = g.userData.ally; if (!a) continue;
+      g.visible = !!a.alive;
+      if (a.alive) { g.position.set(a.x, a.y, -a.z); g.rotation.y = -(a.yaw || 0); }
+    }
+  }
+
   updateTargets(game) {
     const world = game.world;
     if (this.targets === world.targets) {
@@ -1617,6 +1648,7 @@ export class View3D {
     this.updateTerrain(game.world, this.look, cam);
     this.updateDecor(game.world, this.look, cam);
     this.updateTargets(game);
+    this.updateAllies(game);
     this.syncPlane(game);
     this.syncProjectiles(game);
     this.syncParticles(game);

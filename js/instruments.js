@@ -611,6 +611,17 @@ class Instruments {
       const p = scopePoint(m.pos[0], m.pos[2]);
       if (p && Math.trunc(time * 8) % 2 === 0) fillCircle(ctx, "#fff", p, 2.5);
     }
+    // Allied wingmen
+    const allies = (game && game.allies) || [];
+    for (const a of allies) {
+      if (!a.alive) continue;
+      const p = scopePoint(a.x, a.z);
+      if (!p) continue;
+      const col = a.role === 'cap' ? 'rgb(80,170,255)' : 'rgb(90,220,120)';
+      fillCircle(ctx, col, p, 3);
+      ctx.strokeStyle = col; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(p[0]-4,p[1]); ctx.lineTo(p[0]+4,p[1]); ctx.stroke();
+    }
     // Off-radar edge indicators for runway and objective (telemetry in radar)
     const edgeMark = (x, z, color, short) => {
       const dx = x - plane.x, dz = z - plane.z;
