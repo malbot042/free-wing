@@ -233,11 +233,13 @@ class Plane {
 
     // Pitch: no stop at the vertical, so a held key flies a complete loop; near level it settles.
     const pDelta = pitchIn ? pitchIn * ((spec&&spec.pitchRate)||C.PITCH_RATE) * dt : 0;
-    if (pDelta) this.pitch += pDelta;
+    // When canonicalized upside-down (over top of loop), pitch control is inverted.
+    const loopInverted = Math.abs(mod(this.axis, TAU) - Math.PI) < Math.PI / 2;
+    const effP = loopInverted ? -pDelta : pDelta;
+    if (effP) this.pitch += effP;
     this.pitch = mod(this.pitch + Math.PI, TAU) - Math.PI;
     // Past the vertical (half a loop) the same physical attitude is written as heading+180°,
-    // pitch mirrored and roll+180°. This keeps pitch in [-90°,90°], so controls, camera and
-    // instruments never flip after a loop.
+    // pitch mirrored and roll+180°. This keeps pitch in [-90°,90°], so controls/camera/instruments stay sane.
     if (!this.onGround && !spinning && Math.cos(this.pitch) < 0) {
       this.yaw = mod(this.yaw + Math.PI, TAU);
       this.pitch = Math.PI - this.pitch;
@@ -245,11 +247,10 @@ class Plane {
       this.pitch = clamp(this.pitch, -Math.PI / 2 + 0.001, Math.PI / 2 - 0.001);
       this.axis = mod(this.axis + Math.PI, TAU) - Math.PI;
       this.roll = this.bank + this.axis;
-      // Continue a loop through the inverted top: the pre-canonicalization delta pushed past
-      // vertical in the wrong canonical direction, so reverse it.
-      if (pDelta) this.pitch -= 2 * pDelta;
+      // continue the loop through the inverted top/bottom
+      if (pDelta) this.pitch -= 2 * effP;
     }
-    if (!pitchIn && SETTINGS.autoLevel) {
+    if (!pitchIn && SETTINGS.autoLevel && !loopInverted) {
       this.pitch -= this.pitch * 0.9 * dt;
     }
     const stallSpd = (spec&&spec.stallSpeed)||C.STALL_SPEED;
