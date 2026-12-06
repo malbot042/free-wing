@@ -1047,7 +1047,7 @@ export class View3D {
         entry.visible = true;
         if (target.alive && target.moveSpeed > 0) {
           entry.position.set(target.x, target.y, -target.z);
-          entry.rotation.y = Math.PI / 2 - (target.aimYaw || 0);
+          entry.rotation.y = -(target.aimYaw || 0);
         }
         if (!target.alive && !entry.userData.wrecked) {
           entry.userData.wrecked = true;

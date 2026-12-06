@@ -86,7 +86,7 @@ class Game {
       t.routeCenter = [p.x + Math.cos(a) * 1200, p.z + Math.sin(a) * 1200];
       t.baseAlt = y;
       t._angle = a;
-      t.aimYaw = a + Math.PI / 2;
+      t.aimYaw = Math.atan2(-Math.sin(a), Math.cos(a));
       t.enemy = true;
       world.targets.push(t);
     }

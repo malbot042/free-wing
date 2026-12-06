@@ -141,7 +141,7 @@ class Target {
         const cz = this.routeCenter ? this.routeCenter[1] : this.z;
         this.x = cx + Math.cos(this._angle) * r;
         this.z = cz + Math.sin(this._angle) * r;
-        this.aimYaw = this._angle + Math.PI / 2;
+        this.aimYaw = Math.atan2(-Math.sin(this._angle), Math.cos(this._angle));
         this.y = this.baseAlt || 450;
       } else {
         const wp = this.route[this.routeIndex];
