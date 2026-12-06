@@ -51,6 +51,20 @@ class Game {
     this.restart(true);
     this.maybeDogfightMode();
     this.normalizeMissionRules();
+    // ensure strike missions have SAM/radar/tank primaries
+    const vt = this.plane ? this.plane.vehicleType : 'a10';
+    if ((vt==='a10'||vt==='apache')) {
+      const world=this.world; const rw=world.runway||{x:this.plane.x,z:this.plane.z};
+      const mains=world.targets.filter(t=>t.mainObjective);
+      const kinds=['sam','radar','vehicle','aaa'];
+      for(let i=mains.length;i<2;i++){
+        const kind=kinds[(world.mission+i)%kinds.length];
+        const x=rw.x + (i%2===0?-900:900), z=rw.z + 2600 + i*900;
+        const t=new Target(kind,x,world.height(x,z),z,8,6,[120,120,120]);
+        t.mainObjective=true; t.secondaryObjective=false;
+        world.targets.push(t);
+      }
+    }
   }
 
   get gameOver() {
@@ -105,14 +119,33 @@ class Game {
 
   normalizeMissionRules() {
     const world = this.world; if (!world) return;
-    const primaries = world.targets.filter(t => !isDefense(t.kind));
-    const defenses = world.targets.filter(t => isDefense(t.kind));
-    const keepPrimaries = primaries.slice(0, 2);
-    const drop = new Set(primaries.slice(2));
-    world.targets = world.targets.filter(t => !drop.has(t));
+    const vt = this.plane ? this.plane.vehicleType : 'a10';
+    const isStrike = (vt === 'a10' || vt === 'apache');
+    const isFighter = (vt === 'f14' || vt === 'f18');
+    let primaries;
+    if (isFighter) {
+      primaries = world.targets.filter(t => ['mig21','mig29','su27','bandit'].includes(t.kind));
+      if (primaries.length === 0) primaries = world.targets.filter(t => !isDefense(t.kind));
+    } else if (isStrike) {
+      // Apache/A-10: eliminar radares/SAM/tanques/AAA (vuelo bajo)
+      primaries = world.targets.filter(t => ['sam','radar','vehicle','aaa'].includes(t.kind));
+      if (primaries.length === 0) primaries = world.targets.filter(t => !isDefense(t.kind));
+    } else {
+      primaries = world.targets.filter(t => !isDefense(t.kind));
+    }
+    const keep = new Set(primaries.slice(0, 2));
+    // drop extra primaries of same role to keep max 2
+    if (isFighter) {
+      world.targets = world.targets.filter(t => !(['mig21','mig29','su27','bandit'].includes(t.kind)) || keep.has(t));
+    } else if (isStrike) {
+      world.targets = world.targets.filter(t => !(['sam','radar','vehicle','aaa'].includes(t.kind)) || keep.has(t));
+    } else {
+      world.targets = world.targets.filter(t => isDefense(t.kind) || keep.has(t));
+    }
     for (const t of world.targets) {
-      if (isDefense(t.kind)) { t.mainObjective = false; t.secondaryObjective = true; }
-      else { t.mainObjective = true; t.secondaryObjective = false; }
+      const main = keep.has(t);
+      t.mainObjective = main;
+      t.secondaryObjective = !main;
     }
     this.missionReturn = false;
   }
@@ -153,9 +186,26 @@ class Game {
     this.defenses = new Defenses();
     this.maybeDogfightMode();
     this.normalizeMissionRules();
+    // ensure strike missions have SAM/radar/tank primaries
+    const vt = this.plane ? this.plane.vehicleType : 'a10';
+    if ((vt==='a10'||vt==='apache')) {
+      const world=this.world; const rw=world.runway||{x:this.plane.x,z:this.plane.z};
+      const mains=world.targets.filter(t=>t.mainObjective);
+      const kinds=['sam','radar','vehicle','aaa'];
+      for(let i=mains.length;i<2;i++){
+        const kind=kinds[(world.mission+i)%kinds.length];
+        const x=rw.x + (i%2===0?-900:900), z=rw.z + 2600 + i*900;
+        const t=new Target(kind,x,world.height(x,z),z,8,6,[120,120,120]);
+        t.mainObjective=true; t.secondaryObjective=false;
+        world.targets.push(t);
+      }
+    }
     const defenses = world.targets.filter((t) => isDefense(t.kind)).length;
     const mains = world.targets.filter((t) => t.mainObjective).length;
-    this.say(`Misión ${world.mission}: ${mains} objetivos principales, ${defenses} amenazas (evitar radar/SAM)`, 4.0);
+    const role = (vt==='a10'||vt==='apache')
+      ? 'Vuela bajo para evitar radar/SAM. Elimina objetivos principales y vuelve.'
+      : 'Da cobertura aérea: derriba cazas enemigos y vuelve a base.';
+    this.say(`Misión ${world.mission}: ${mains} objetivos principales. ${role}`, 6.0);
     this.sound.play("chime", 0.6);
   }
 

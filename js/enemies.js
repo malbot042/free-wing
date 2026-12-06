@@ -86,9 +86,12 @@ class Defenses {
       t.aimYaw = Math.atan2(dx, dz);
       t.reload -= dt;
       if (!shooting || t.reload > 0) continue;
+      const agl = p.y - world.height(p.x, p.z);
+      const low = agl < 120; // vuelo bajo: más difícil detectar/enganchar
       if (t.kind === "aaa" || isTank) {
         const range = isTank ? 1200 : C.AAA_RANGE;
-        if (dist < range) {
+        const effRange = low ? range * 0.45 : range;
+        if (dist < effRange) {
           if (t.burst === 0 && !Defenses.clearLine(world, t, p)) {
             t.reload = 0.5; // look again in a moment
             continue;
@@ -103,15 +106,18 @@ class Defenses {
             t.reload = isTank ? 0.18 : 0.09;
           }
         }
-      } else if (t.kind === "sam" && dist < C.SAM_RANGE) {
-        if (!Defenses.clearLine(world, t, p)) {
-          t.reload = 1.0;
-          continue;
+      } else if (t.kind === "sam") {
+        const samRange = low ? C.SAM_RANGE * 0.35 : C.SAM_RANGE;
+        if (dist < samRange) {
+          if (!Defenses.clearLine(world, t, p)) {
+            t.reload = 1.0;
+            continue;
+          }
+          this.missiles.push(new EnemyMissile([t.x, t.y + 3.5, t.z], [(dx / dist) * 40, 50.0, (dz / dist) * 40], target));
+          t.reload = C.SAM_RELOAD * level.reload;
+          game.sound.play("missile", 0.6 * Math.max(0.2, 1 - dist / C.SAM_RANGE));
+          if (game.announce) game.announce('¡Humo en el aire! Atención misil', 'sam-launch', 4000, 1);
         }
-        this.missiles.push(new EnemyMissile([t.x, t.y + 3.5, t.z], [(dx / dist) * 40, 50.0, (dz / dist) * 40], target));
-        t.reload = C.SAM_RELOAD * level.reload;
-        game.sound.play("missile", 0.6 * Math.max(0.2, 1 - dist / C.SAM_RANGE));
-        if (game.announce) game.announce('¡Humo en el aire! Atención misil', 'sam-launch', 4000, 1);
       }
     }
     this.moveFlak(dt, game);
