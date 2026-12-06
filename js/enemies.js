@@ -76,7 +76,7 @@ class Defenses {
     const p = game.plane, world = game.world, level = game.level;
     const target = new PlaneTarget(game);
     if (world.runway.distance(p.x, p.z) < C.RUNWAY_SAFE_RADIUS) shooting = false; // the airfield is a safe zone
-    for (const t of world.targets) t.updateMove(dt, world);
+    for (const t of world.targets) t.updateMove(dt, world, p);
     for (const t of world.targets) {
       if (!t.alive) continue;
       const isTank = t.kind === 'vehicle';
@@ -115,6 +115,32 @@ class Defenses {
       }
     }
     this.moveFlak(dt, game);
+    // Simple fighter AI: gun bursts when aligned
+    if (shooting) {
+      for (const t of world.targets) {
+        if (!t.alive) continue;
+        if (!['mig21','mig29','su27','bandit'].includes(t.kind)) continue;
+        t._fireCd = Math.max(0, (t._fireCd || (0.6 + Math.random()*0.6)) - dt);
+        const dx = p.x - t.x, dy = p.y - t.y, dz = p.z - t.z;
+        const dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+        const aim = t.aimYaw || 0;
+        const toYaw = Math.atan2(dx, dz);
+        let dyaw = mod(toYaw - aim + Math.PI, TAU) - Math.PI;
+        if (Math.abs(dyaw) < 0.18 && dist < 1400 && dist > 120 && t._fireCd <= 0) {
+          t._fireCd = (t.kind === 'su27' ? 0.18 : 0.24) + Math.random() * 0.25;
+          // tracer
+          this.shells.push([t.x + Math.sin(aim)*12, t.y, t.z + Math.cos(aim)*12, Math.sin(aim)*900, (dy/dist)*900, Math.cos(aim)*900, 0, dist/900, (game.level?game.level.damage:0.7)*0.35]);
+          game.sound.play("gun", 0.15);
+          // simple hit chance (lead approximation)
+          const chance = (0.10 + 0.06 * (game.level ? game.level.damage : 0.7)) * clamp(1 - dist/1600, 0.1, 1);
+          if (Math.random() < chance && game.state === "flying") {
+            target.damage((2.5 + Math.random() * 2.5) * (game.level ? game.level.damage : 0.7));
+            game.shake = Math.max(game.shake, 0.6);
+            if (game.announce) game.announce('Impacto de caza enemigo', 'enemy-hit', 1200, 1);
+          }
+        }
+      }
+    }
     this.moveMissiles(dt, game);
     this.moveFlares(dt, game);
   }

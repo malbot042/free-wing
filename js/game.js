@@ -103,7 +103,7 @@ class Game {
 
   maybePracticeMode() {
     const world = this.world;
-    if (!world || !world.sc || world.sc.key !== 'practice') return false;
+    if (!world || !world.sc || world.sc.key !== 'training') return false;
     const p = this.plane;
     const vt = p ? p.vehicleType : 'a10';
     const rw = (world && world.runway) ? world.runway : { x: (p?p.x:0), z: (p?p.z:0) };
@@ -117,22 +117,22 @@ class Game {
     };
     if (vt === 'apache') {
       for (let i=0;i<4;i++) add('radar', rw.x + rng(-900,900), 0, rw.z + 1800 + i*500, 10, 12, [180,180,190]);
-      this.say('Práctica Apache: elimina los 4 radares', 5.0);
+      this.say('Misión entrenamiento Apache: elimina 4 radares', 5.0);
     } else if (vt === 'a10') {
       for (let i=0;i<4;i++) add('sam', rw.x + rng(-900,900), 0, rw.z + 1800 + i*450, 10, 8, [110,120,110]);
-      this.say('Práctica A-10: elimina los 4 puestos SAM', 5.0);
+      this.say('Misión entrenamiento A-10: elimina 4 puestos SAM', 5.0);
     } else if (vt === 'f18') {
       this.spawnBandits(2);
       // keep only the 2 bandits
       world.targets = world.targets.filter(t => ['mig21','mig29','su27','bandit'].includes(t.kind)).slice(-2);
-      this.say('Práctica F/A-18: derriba 2 cazas enemigos', 5.0);
+      this.say('Misión entrenamiento F/A-18: derriba 2 cazas enemigos', 5.0);
     } else if (vt === 'f14') {
       this.spawnBandits(2);
       world.targets = world.targets.filter(t => ['mig21','mig29','su27','bandit'].includes(t.kind)).slice(-2);
-      this.say('Práctica F-14: derriba 2 cazas enemigos', 5.0);
+      this.say('Misión entrenamiento F-14: derriba 2 cazas enemigos', 5.0);
     } else {
       for (let i=0;i<3;i++) add('vehicle', rw.x + rng(-700,700), 0, rw.z + 1600 + i*400, 6, 3, [90,95,80]);
-      this.say('Práctica: elimina los objetivos', 5.0);
+      this.say('Misión entrenamiento: elimina los objetivos', 5.0);
     }
     this.defenses = new Defenses();
     this.nextMissionIn = null;

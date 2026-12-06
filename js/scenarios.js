@@ -454,9 +454,9 @@ class Pacific extends Scenario {
 class Practice extends Scenario {
   constructor() {
     super();
-    this.key = "practice";
-    this.name = "Práctica";
-    this.description = "Campo de entrenamiento: objetivos según la aeronave seleccionada.";
+    this.key = "training";
+    this.name = "Misiones de entrenamiento";
+    this.description = "Misiones de entrenamiento: objetivo según aeronave (Apache radares, A-10 SAM, F-14/F-18 derribar 2 cazas).";
     this.tile = 80;
     this.viewTiles = 14;
     this.fogStart = 500;
