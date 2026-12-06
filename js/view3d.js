@@ -1270,87 +1270,123 @@ export class View3D {
         const redB = mat([170, 55, 55]);
         const glassB = mat([90, 150, 200]);
         if (t.kind === 'mig21') {
-          // MiG-21 Fishbed: slim fuselage, delta wing, single tail, nose intake cone
-          add(new THREE.CylinderGeometry(0.7, 0.65, 11.0, 10), body, 0, 0, 0, Math.PI / 2, 0, 0);
-          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.6, 10), body);
-          nose.rotation.x = Math.PI / 2; nose.position.set(0, -0.05, -6.2); g.add(nose);
-          add(new THREE.SphereGeometry(0.55, 10, 8), glassB, 0, 0.7, -2.4);
-          // delta wing
-          add(new THREE.BoxGeometry(8.8, 0.16, 4.2), darkB, 0, -0.05, 1.2);
-          add(new THREE.BoxGeometry(5.0, 0.14, 2.4), darkB, 0, -0.05, -0.6);
-          // small tailplanes
-          add(new THREE.BoxGeometry(3.6, 0.12, 1.2), darkB, 0, 0.1, 4.8);
-          // single vertical tail
-          add(new THREE.BoxGeometry(0.14, 2.4, 2.0), darkB, 0, 1.2, 4.6);
-          // belly intake feel
-          add(new THREE.BoxGeometry(0.9, 0.5, 1.4), darkB, 0, -0.55, -2.0);
-          // exhaust
-          const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 1.0, 8), darkB);
-          ex.rotation.x = Math.PI/2; ex.position.set(0,-0.05,5.6); g.add(ex);
+          // MiG-21 Fishbed: slim fuselage, nose intake, delta wing, single tail
+          add(new THREE.CylinderGeometry(0.65, 0.6, 11.2, 10), body, 0, 0, 0, Math.PI / 2, 0, 0);
+          // nose cone / intake shock cone
+          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.2, 10), body);
+          nose.rotation.x = Math.PI / 2; nose.position.set(0, -0.02, -6.3); g.add(nose);
+          // intake ring
+          add(new THREE.CylinderGeometry(0.68, 0.68, 0.6, 10), darkB, 0, -0.02, -4.8, Math.PI/2, 0, 0);
+          // cockpit
+          add(new THREE.SphereGeometry(0.55, 10, 8), glassB, 0, 0.65, -2.6);
+          // true delta wing (two swept panels forming triangle)
           for (const side of [-1,1]) {
-            const msl = new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,1.8,6), redB);
-            msl.rotation.x = Math.PI/2; msl.position.set(side*2.4,-0.45,0.8); g.add(msl);
+            const w = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 4.8), darkB);
+            w.position.set(side*2.4, -0.05, 1.0);
+            w.rotation.y = side * -0.55;
+            w.scale.z = 0.9;
+            g.add(w);
+          }
+          // wing root fill
+          add(new THREE.BoxGeometry(2.2, 0.16, 4.2), darkB, 0, -0.05, 1.0);
+          // horizontal tailplanes (rear)
+          for (const side of [-1,1]) {
+            const h = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 1.2), darkB);
+            h.position.set(side*1.7, 0.05, 4.9); h.rotation.y = side * -0.25; g.add(h);
+          }
+          // single vertical tail
+          add(new THREE.BoxGeometry(0.14, 2.2, 2.2), darkB, 0, 1.15, 4.8);
+          // dorsal spine
+          add(new THREE.BoxGeometry(0.5, 0.35, 3.2), body, 0, 0.45, 2.2);
+          // exhaust
+          const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.58, 1.0, 8), darkB);
+          ex.rotation.x = Math.PI/2; ex.position.set(0,-0.02,5.9); g.add(ex);
+          // missiles on wingtips
+          for (const side of [-1,1]) {
+            const msl = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,2.0,6), redB);
+            msl.rotation.x = Math.PI/2; msl.position.set(side*4.2,-0.15,1.8); g.add(msl);
           }
         } else if (t.kind === 'su27') {
-          // Su-27 Flanker: big, twin engines, twin tails, blended LERX
-          add(new THREE.CylinderGeometry(0.9, 0.8, 12.5, 10), body, 0, 0.1, 0, Math.PI / 2, 0, 0);
-          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.8, 3.2, 10), body);
-          nose.rotation.x = Math.PI / 2; nose.position.set(0, 0.0, -7.2); g.add(nose);
-          add(new THREE.SphereGeometry(0.75, 10, 8), glassB, 0, 0.9, -3.2);
-          // LERX / blended body
-          add(new THREE.BoxGeometry(4.2, 0.4, 4.0), body, 0, -0.1, -0.5);
+          // Su-27 Flanker: large fuselage, blended LERX, twin engines, twin canted tails
+          add(new THREE.CylinderGeometry(0.85, 0.75, 13.0, 10), body, 0, 0.15, 0, Math.PI / 2, 0, 0);
+          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.72, 3.4, 10), body);
+          nose.rotation.x = Math.PI / 2; nose.position.set(0, 0.05, -7.4); g.add(nose);
+          add(new THREE.SphereGeometry(0.72, 10, 8), glassB, 0, 0.95, -3.4);
+          // blended LERX/body
+          for (const side of [-1,1]) {
+            const lerx = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.28, 4.8), body);
+            lerx.position.set(side*1.6, -0.05, -0.6); lerx.rotation.y = side * -0.45; g.add(lerx);
+          }
+          add(new THREE.BoxGeometry(2.0, 0.35, 5.2), body, 0, -0.05, 0.2);
           // wings
           for (const side of [-1,1]) {
-            const w = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.18, 3.0), darkB);
-            w.position.set(side*3.8, -0.05, 1.0); w.rotation.y = side * -0.35; g.add(w);
+            const w = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.16, 3.2), darkB);
+            w.position.set(side*4.2, -0.05, 1.2); w.rotation.y = side * -0.38; g.add(w);
+          }
+          // tailplanes (all-moving)
+          for (const side of [-1,1]) {
+            const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 1.8), darkB);
+            st.position.set(side*2.2, 0.1, 5.4); st.rotation.y = side * -0.12; g.add(st);
+          }
+          // twin vertical tails (canted outward)
+          for (const side of [-1,1]) {
+            const v = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.6, 2.2), darkB);
+            v.position.set(side*1.25, 1.35, 5.2); v.rotation.z = side * -0.22; v.rotation.y = side * -0.05; g.add(v);
+          }
+          // twin engine nacelles separated
+          for (const side of [-1,1]) {
+            add(new THREE.CylinderGeometry(0.55, 0.62, 5.0, 8), darkB, side*1.05, -0.35, 3.8, Math.PI/2, 0, 0);
+            const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 1.0, 8), mat([50,55,65]));
+            ex.rotation.x = Math.PI/2; ex.position.set(side*1.05,-0.35,6.6); g.add(ex);
+          }
+          // air intake ramps
+          for (const side of [-1,1]) {
+            add(new THREE.BoxGeometry(0.9, 0.55, 2.2), darkB, side*1.05, -0.45, 0.2);
+          }
+          // stinger / center boom between engines
+          add(new THREE.BoxGeometry(0.9, 0.45, 4.8), body, 0, 0.1, 3.4);
+          for (const side of [-1,1]) {
+            const msl = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,2.8,6), redB);
+            msl.rotation.x = Math.PI/2; msl.position.set(side*4.6,-0.5,1.2); g.add(msl);
+          }
+        } else {
+          // MiG-29 Fulcrum / generic bandit: compact, LERX, twin tails, twin engines close
+          add(new THREE.CylinderGeometry(0.8, 0.72, 11.6, 10), body, 0, 0.05, 0, Math.PI / 2, 0, 0);
+          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.8, 10), body);
+          nose.rotation.x = Math.PI / 2; nose.position.set(0, 0.0, -6.7); g.add(nose);
+          add(new THREE.SphereGeometry(0.65, 10, 8), glassB, 0, 0.82, -2.9);
+          // LERX
+          for (const side of [-1,1]) {
+            const lerx = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.24, 3.2), body);
+            lerx.position.set(side*1.3, -0.08, -1.0); lerx.rotation.y = side * -0.5; g.add(lerx);
+          }
+          // swept wings
+          for (const side of [-1,1]) {
+            const w = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.16, 2.8), darkB);
+            w.position.set(side*3.3, -0.06, 0.8); w.rotation.y = side * -0.32; g.add(w);
           }
           // tailplanes
-          add(new THREE.BoxGeometry(5.8, 0.14, 1.8), darkB, 0, 0.15, 5.0);
-          // twin vertical tails canted
           for (const side of [-1,1]) {
-            const v = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.5, 2.0), darkB);
-            v.position.set(side*1.2, 1.3, 5.0); v.rotation.z = side * -0.18; g.add(v);
+            const st = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.12, 1.6), darkB);
+            st.position.set(side*1.8, 0.12, 4.9); st.rotation.y = side * -0.1; g.add(st);
+          }
+          // twin vertical tails
+          for (const side of [-1,1]) {
+            add(new THREE.BoxGeometry(0.14, 2.0, 1.9), darkB, side*0.85, 1.1, 4.8);
           }
           // twin engine nacelles
           for (const side of [-1,1]) {
-            add(new THREE.CylinderGeometry(0.55, 0.65, 4.5, 8), darkB, side*0.9, -0.35, 3.8, Math.PI/2, 0, 0);
-            const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.9, 8), mat([50,55,65]));
-            ex.rotation.x = Math.PI/2; ex.position.set(side*0.9,-0.35,6.2); g.add(ex);
+            add(new THREE.CylinderGeometry(0.45, 0.52, 4.0, 8), darkB, side*0.82, -0.32, 3.6, Math.PI/2, 0, 0);
+            const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.48, 0.8, 8), mat([55,60,70]));
+            ex.rotation.x = Math.PI/2; ex.position.set(side*0.82,-0.32,5.8); g.add(ex);
           }
-          // center spine
-          add(new THREE.BoxGeometry(1.2, 0.5, 5.5), darkB, 0, 0.0, 2.8);
+          // underslung intake area
           for (const side of [-1,1]) {
-            const msl = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,2.6,6), redB);
-            msl.rotation.x = Math.PI/2; msl.position.set(side*4.0,-0.5,1.2); g.add(msl);
-          }
-        } else {
-          // MiG-29 Fulcrum / generic bandit: twin tails, swept wings, LERX
-          add(new THREE.CylinderGeometry(0.85, 0.75, 11.8, 10), body, 0, 0.05, 0, Math.PI / 2, 0, 0);
-          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.8, 10), body);
-          nose.rotation.x = Math.PI / 2; nose.position.set(0, -0.02, -6.8); g.add(nose);
-          add(new THREE.SphereGeometry(0.7, 10, 8), glassB, 0, 0.8, -2.8);
-          // LERX
-          add(new THREE.BoxGeometry(3.2, 0.3, 3.0), body, 0, -0.1, -1.0);
-          // swept wings
-          for (const side of [-1,1]) {
-            const w = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 2.6), darkB);
-            w.position.set(side*3.2, -0.05, 0.8); w.rotation.y = side * -0.30; g.add(w);
-          }
-          // tailplanes
-          add(new THREE.BoxGeometry(5.0, 0.14, 1.6), darkB, 0, 0.15, 4.8);
-          // twin vertical tails
-          for (const side of [-1,1]) {
-            add(new THREE.BoxGeometry(0.14, 2.1, 1.8), darkB, side*0.9, 1.15, 4.8);
-          }
-          // twin engine humps
-          for (const side of [-1,1]) {
-            add(new THREE.CylinderGeometry(0.45, 0.55, 3.6, 8), darkB, side*0.8, -0.3, 3.6, Math.PI/2, 0, 0);
-            const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 0.8, 8), mat([55,60,70]));
-            ex.rotation.x = Math.PI/2; ex.position.set(side*0.8,-0.3,5.6); g.add(ex);
+            add(new THREE.BoxGeometry(0.8, 0.45, 1.8), darkB, side*0.82, -0.5, 0.4);
           }
           for (const side of [-1,1]) {
-            const msl = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,2.2,6), redB);
-            msl.rotation.x = Math.PI/2; msl.position.set(side*3.0,-0.45,0.8); g.add(msl);
+            const msl = new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,2.2,6), redB);
+            msl.rotation.x = Math.PI/2; msl.position.set(side*3.4,-0.45,0.8); g.add(msl);
           }
         }
         break;
