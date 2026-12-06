@@ -1052,17 +1052,41 @@ export class View3D {
         if (!target.alive && !entry.userData.wrecked) {
           entry.userData.wrecked = true;
           darken(entry);
-          entry.scale.y = 0.25;
-          entry.rotation.x += 0.18;
-          entry.rotation.z += 0.10;
-          // burned mark / scorch on ground
-          const scorch = new THREE.Mesh(
-            new THREE.CircleGeometry(Math.max(2.5, (target.radius || 3) * 1.8), 14),
-            new THREE.MeshBasicMaterial({ color: 0x1a1714 })
-          );
-          scorch.rotation.x = -Math.PI / 2;
-          scorch.position.set(0, 0.06, 0);
-          entry.add(scorch);
+          const isAir = ['bandit','mig21','mig29','su27'].includes(target.kind);
+          if (isAir) {
+            // crash to ground: wreck + scorch on terrain
+            const gy = (game.world && game.world.height(target.x, target.z)) || 0;
+            entry.position.set(target.x, gy + 0.4, -target.z);
+            entry.scale.set(1, 0.35, 1);
+            entry.rotation.x = 0.25;
+            entry.rotation.z = 0.35;
+            const scorch = new THREE.Mesh(
+              new THREE.CircleGeometry(5.5, 16),
+              new THREE.MeshBasicMaterial({ color: 0x1a1714 })
+            );
+            scorch.rotation.x = -Math.PI / 2;
+            scorch.position.set(0, 0.06, 0);
+            entry.add(scorch);
+            const fire = new THREE.Mesh(
+              new THREE.SphereGeometry(1.6, 8, 6),
+              new THREE.MeshBasicMaterial({ color: 0xff6622 })
+            );
+            fire.position.set(0, 1.0, 0);
+            fire.scale.set(1.4, 0.7, 1.2);
+            entry.add(fire);
+          } else {
+            entry.scale.y = 0.25;
+            entry.rotation.x += 0.18;
+            entry.rotation.z += 0.10;
+            // burned mark / scorch on ground
+            const scorch = new THREE.Mesh(
+              new THREE.CircleGeometry(Math.max(2.5, (target.radius || 3) * 1.8), 14),
+              new THREE.MeshBasicMaterial({ color: 0x1a1714 })
+            );
+            scorch.rotation.x = -Math.PI / 2;
+            scorch.position.set(0, 0.06, 0);
+            entry.add(scorch);
+          }
         }
       }
       return;
