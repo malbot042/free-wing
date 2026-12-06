@@ -204,8 +204,8 @@ class Instruments {
     ctx.fill();
 
     const kmh = plane.speed * 3.6;
-    const altitude = Math.max(0, plane.y - C.GROUND_CLEARANCE);
     const aboveGround = Math.max(0, plane.y - groundH - C.GROUND_CLEARANCE);
+    const altitude = aboveGround; // AGL: always relative to ground directly below (canyons/mountains)
     const heading = plane.headingDeg;
     const [speedC, attC, altC, hdgC] = this.centers;
 
@@ -236,7 +236,7 @@ class Instruments {
     const labels = [
       `${Math.round(kmh)} km/h`,
       `${pitch >= 0 ? "+" : ""}${pitch}°  ${Math.round(Math.abs(deg(plane.roll)))}°`,
-      `${Math.round(altitude)} m  suelo ${Math.round(aboveGround)}`,
+      `AGL ${Math.round(aboveGround)} m`,
       `${String(Math.round(heading) % 360).padStart(3, "0")}° ${cardinal}`,
     ];
     const y = this.rect.y + this.rect.h - (this.labelH >> 1) - 4;

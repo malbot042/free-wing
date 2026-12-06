@@ -418,7 +418,202 @@ export class View3D {
         g.add(light);
         this.navLights.push(light);
       }
+
+    } else if (vehicleType === 'f14') {
+      // F-14 Tomcat: long fuselage, variable-sweep wings (swept), twin engines, twin tall tails
+      const body = col([150, 152, 156]);
+      const dark = col([70, 74, 80]);
+      const glass = col([45, 70, 95]);
+
+      const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.0, 14.5, 12), mat(body));
+      fuselage.rotation.x = Math.PI / 2;
+      g.add(fuselage);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(1.0, 14, 10), mat(body));
+      nose.position.z = -7.1;
+      nose.scale.set(0.85, 0.8, 2.2);
+      g.add(nose);
+      // glove / fixed wing root
+      const glove = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.45, 5.2), mat(body));
+      glove.position.set(0, 0.1, 0.2);
+      g.add(glove);
+      // swept wings
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.35, 2.2), mat(body));
+        wing.position.set(side * 4.8, 0.05, 2.2);
+        wing.rotation.y = side * -0.55; // swept back
+        g.add(wing);
+        const tip = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.8, 1.4), mat(dark));
+        tip.position.set(side * 7.2, 0.1, 3.6);
+        tip.rotation.y = side * -0.55;
+        g.add(tip);
+      }
+      // twin engine nacelles
+      for (const side of [-1, 1]) {
+        const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.75, 6.8, 10), mat(body));
+        engine.rotation.x = Math.PI / 2;
+        engine.position.set(side * 1.35, -0.15, 2.4);
+        g.add(engine);
+        const intake = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 2.4), mat(dark));
+        intake.position.set(side * 1.5, -0.45, -1.2);
+        g.add(intake);
+        const glowOuter = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.4, 10), new THREE.MeshBasicMaterial({ color: 0xff4a1a, transparent: true, opacity: 0.85 }));
+        glowOuter.rotation.x = -Math.PI / 2;
+        glowOuter.position.set(side * 1.35, -0.15, 6.6);
+        glowOuter.visible = false;
+        g.add(glowOuter);
+        const glowInner = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.5, 10), new THREE.MeshBasicMaterial({ color: 0x5cc0ff, transparent: true, opacity: 0.95 }));
+        glowInner.rotation.x = -Math.PI / 2;
+        glowInner.position.set(side * 1.35, -0.15, 6.1);
+        glowInner.visible = false;
+        g.add(glowInner);
+        this.afterburnerMeshes.push(glowOuter, glowInner);
+      }
+      // tailplanes
+      const tailPlane = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.3, 2.0), mat(body));
+      tailPlane.position.set(0, 0.1, 6.0);
+      g.add(tailPlane);
+      // twin vertical tails
+      for (const side of [-1, 1]) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.8, 2.0), mat(body));
+        fin.position.set(side * 1.5, 1.4, 5.8);
+        g.add(fin);
+      }
+      // cockpit
+      const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.8, 10, 8), mat(glass));
+      cockpit.position.set(0, 0.85, -4.0);
+      cockpit.scale.set(1, 0.75, 2.1);
+      g.add(cockpit);
+      // nose gear
+      const noseLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.1, 6), mat(dark));
+      noseLeg.position.set(0, -1.1, -4.8);
+      g.add(noseLeg);
+      const noseWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 10), mat(col([28, 28, 30])));
+      noseWheel.rotation.z = Math.PI / 2;
+      noseWheel.position.set(0, -1.65, -4.8);
+      g.add(noseWheel);
+      this.gearMeshes.push(noseLeg, noseWheel);
+      for (const side of [-1, 1]) {
+        const gearLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.2, 6), mat(dark));
+        gearLeg.position.set(side * 1.8, -1.0, 1.2);
+        g.add(gearLeg);
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.26, 10), mat(col([28, 28, 30])));
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(side * 1.8, -1.6, 1.2);
+        g.add(wheel);
+        this.gearMeshes.push(gearLeg, wheel);
+      }
+      // missiles (air combat)
+      const storeSpots = [[-2.2, -0.2], [-3.0, 0.2], [2.2, -0.2], [3.0, 0.2], [-4.0, 1.8], [4.0, 1.8]];
+      for (const [x, z] of storeSpots) {
+        const store = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 2.8, 7), mat(dark));
+        store.rotation.x = Math.PI / 2;
+        store.position.set(x, -0.6, z);
+        g.add(store);
+        this.storeMeshes.push(store);
+      }
+      for (const [side, color] of [[-1, 0xff3c32], [1, 0x3cff6e]]) {
+        const light = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 5), new THREE.MeshBasicMaterial({ color }));
+        light.position.set(side * 7.4, 0.2, 3.8);
+        g.add(light);
+        this.navLights.push(light);
+      }
+    } else if (vehicleType === 'f18') {
+      // F/A-18 Hornet: compact, LEX, twin canted tails, two close engines
+      const body = col([130, 140, 155]);
+      const dark = col([60, 66, 74]);
+      const glass = col([45, 70, 95]);
+
+      const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.9, 11.5, 12), mat(body));
+      fuselage.rotation.x = Math.PI / 2;
+      g.add(fuselage);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(1.0, 14, 10), mat(body));
+      nose.position.z = -5.7;
+      nose.scale.set(0.85, 0.8, 1.8);
+      g.add(nose);
+      // LEX (leading edge extensions)
+      for (const side of [-1, 1]) {
+        const lex = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 4.0), mat(body));
+        lex.position.set(side * 2.0, 0.15, -1.0);
+        lex.rotation.y = side * 0.35;
+        g.add(lex);
+      }
+      // main wings
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.35, 2.8), mat(body));
+      wing.position.set(0, 0.1, 1.3);
+      g.add(wing);
+      // tailplanes
+      const tailPlane = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.25, 1.8), mat(body));
+      tailPlane.position.set(0, 0.0, 4.8);
+      g.add(tailPlane);
+      // twin canted vertical tails
+      for (const side of [-1, 1]) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.2, 1.8), mat(body));
+        fin.position.set(side * 1.1, 1.1, 4.8);
+        fin.rotation.z = side * 0.35;
+        g.add(fin);
+      }
+      // engines close together
+      for (const side of [-1, 1]) {
+        const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.62, 4.8, 10), mat(body));
+        engine.rotation.x = Math.PI / 2;
+        engine.position.set(side * 0.8, -0.1, 2.8);
+        g.add(engine);
+        const intake = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.8, 2.0), mat(dark));
+        intake.position.set(side * 1.4, -0.55, -0.8);
+        g.add(intake);
+        const glowOuter = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.9, 10), new THREE.MeshBasicMaterial({ color: 0xff4a1a, transparent: true, opacity: 0.85 }));
+        glowOuter.rotation.x = -Math.PI / 2;
+        glowOuter.position.set(side * 0.8, -0.1, 5.9);
+        glowOuter.visible = false;
+        g.add(glowOuter);
+        const glowInner = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.2, 10), new THREE.MeshBasicMaterial({ color: 0x6ad0ff, transparent: true, opacity: 0.95 }));
+        glowInner.rotation.x = -Math.PI / 2;
+        glowInner.position.set(side * 0.8, -0.1, 5.5);
+        glowInner.visible = false;
+        g.add(glowInner);
+        this.afterburnerMeshes.push(glowOuter, glowInner);
+      }
+      // cockpit
+      const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.82, 10, 8), mat(glass));
+      cockpit.position.set(0, 0.95, -3.4);
+      cockpit.scale.set(1, 0.78, 1.8);
+      g.add(cockpit);
+      // gear
+      const noseLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.1, 6), mat(dark));
+      noseLeg.position.set(0, -1.1, -3.8);
+      g.add(noseLeg);
+      const noseWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 10), mat(col([28, 28, 30])));
+      noseWheel.rotation.z = Math.PI / 2;
+      noseWheel.position.set(0, -1.65, -3.8);
+      g.add(noseWheel);
+      this.gearMeshes.push(noseLeg, noseWheel);
+      for (const side of [-1, 1]) {
+        const gearLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.2, 6), mat(dark));
+        gearLeg.position.set(side * 1.6, -1.0, 0.8);
+        g.add(gearLeg);
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.26, 10), mat(col([28, 28, 30])));
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(side * 1.6, -1.6, 0.8);
+        g.add(wheel);
+        this.gearMeshes.push(gearLeg, wheel);
+      }
+      // air-to-air missiles / stores
+      const storeSpots = [[-2.2, 0.8], [-3.8, 1.0], [-5.4, 1.2], [2.2, 0.8], [3.8, 1.0], [5.4, 1.2]];
+      for (const [x, z] of storeSpots) {
+        const store = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 2.6, 7), mat(dark));
+        store.rotation.x = Math.PI / 2;
+        store.position.set(x, -0.5, z);
+        g.add(store);
+        this.storeMeshes.push(store);
+      }
+      for (const [side, color] of [[-1, 0xff3c32], [1, 0x3cff6e]]) {
+        const light = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 5), new THREE.MeshBasicMaterial({ color }));
+        light.position.set(side * 5.8, 0.2, 1.3);
+        g.add(light);
+        this.navLights.push(light);
+      }
     } else {
+      // A-10 Thunderbolt II
       const body = col([138, 145, 148]);
       const dark = col([74, 80, 82]);
       const glass = col([40, 62, 78]);

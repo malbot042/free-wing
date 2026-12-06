@@ -289,8 +289,9 @@ class Hud {
     ctx.fillStyle = dim;
     ctx.fillText("KM/H", cx - 118, cy + 12);
 
-    // Altitude (right)
-    const alt = Math.round(Math.max(0, p.y - C.GROUND_CLEARANCE));
+    // Altitude (right) - AGL relative to ground directly below
+    const groundH = (game.world && game.world.height) ? game.world.height(p.x, p.z) : 0;
+    const alt = Math.round(Math.max(0, p.y - groundH - C.GROUND_CLEARANCE));
     ctx.textAlign = "left";
     ctx.font = FONT_SMALL;
     this.panel(cx + 108, cy - 20, 72, 40, 90);
@@ -299,7 +300,7 @@ class Hud {
     ctx.fillText(String(alt), cx + 118, cy - 2);
     ctx.font = pgFont(13);
     ctx.fillStyle = dim;
-    ctx.fillText("M", cx + 118, cy + 12);
+    ctx.fillText("M AGL", cx + 118, cy + 12);
 
     // Heading small
     ctx.textAlign = "center";
