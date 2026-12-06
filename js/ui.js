@@ -279,14 +279,45 @@ export class Menus {
       }
       else if (this.menuSel === 1) this.openSelect();
       else if (this.menuSel === 2) this.openOptions('menu');
-      else { this.mode = 'controls'; this.game.sound.play('lock', 0.35); }
+      else { this.mode = 'controls'; this.controlsSel = 0; this.controlsFrom = 'menu'; this.game.sound.play('lock', 0.35); }
     }
   }
 
+  controlsRows() {
+    const s = SETTINGS;
+    const yes = (v) => (v ? 'SÍ' : 'NO');
+    return [
+      ['keySens', 'SENSIBILIDAD TECLADO', s.keySens],
+      ['invertPitch', 'MORRO ARRIBA CON', s.climbKey.toUpperCase()],
+      ['autoLevel', 'ESTABILIZAR AL SOLTAR', yes(s.autoLevel)],
+      ['heliAssist', 'ASISTENCIA HELICÓPTERO', yes(s.heliAssist)],
+      ['back', '', '» VOLVER «'],
+    ];
+  }
+
+  controlsChange(name, d) {
+    const s = SETTINGS, g = this.game;
+    if (name === 'keySens') s.keySens = clamp(s.keySens + 10 * d, 10, 100);
+    else if (name === 'invertPitch') s.invertPitch = !s.invertPitch;
+    else if (name === 'autoLevel') s.autoLevel = !s.autoLevel;
+    else if (name === 'heliAssist') s.heliAssist = !s.heliAssist;
+    else if (name === 'back') return;
+    s.save();
+    g.applySetting(name);
+    g.sound.play('lock', 0.3);
+  }
+
   keyControls(k) {
-    if (k === 'Escape' || k === 'Enter' || k === 'Space') {
-      this.mode = 'menu';
-      this.game.sound.play('lock', 0.3);
+    const rows = this.controlsRows(), n = rows.length, name = rows[this.controlsSel || 0][0];
+    const back = () => { this.mode = this.controlsFrom === 'pause' ? 'pause' : 'menu'; this.game.sound.play('lock', 0.3); };
+    if (k === 'Escape') { back(); return; }
+    if (k === 'ArrowUp' || k === 'KeyW') { this.controlsSel = ((this.controlsSel || 0) + n - 1) % n; this.game.sound.play('lock', 0.3); }
+    else if (k === 'ArrowDown' || k === 'KeyS') { this.controlsSel = ((this.controlsSel || 0) + 1) % n; this.game.sound.play('lock', 0.3); }
+    else if (k === 'ArrowLeft' || k === 'KeyA') this.controlsChange(name, -1);
+    else if (k === 'ArrowRight' || k === 'KeyD') this.controlsChange(name, 1);
+    else if (k === 'Enter' || k === 'Space') {
+      if (name === 'back') back();
+      else this.controlsChange(name, 1);
     }
   }
 
@@ -346,11 +377,7 @@ export class Menus {
       ['voice', 'VOZ AVISOS', yes(s.voice)],
       ['voiceVolume', 'VOLUMEN VOZ', s.voiceVolume],
       ['voiceGender', 'VOZ TIPO', s.voiceGender === 'male' ? 'MASCULINO' : 'FEMENINO'],
-      ['keySens', 'SENSIBILIDAD TECLADO', s.keySens],
-      ['autoLevel', 'ESTABILIZAR AL SOLTAR', yes(s.autoLevel)],
-      ['heliAssist', 'ASISTENCIA HELICÓPTERO', yes(s.heliAssist)],
       ['sound', 'SONIDO', this.game.sound.muted ? 'NO (N)' : 'SÍ'],
-      ['invertPitch', 'MORRO ARRIBA CON', s.climbKey.toUpperCase()],
       ['difficulty', 'DIFICULTAD', s.difficulty.toUpperCase()],
       ['view', 'DISTANCIA DE VISIÓN', s.view.toUpperCase()],
       ['timeOfDay', 'HORA', s.timeOfDay.toUpperCase()],
@@ -420,7 +447,8 @@ export class Menus {
       if (i === 0) this.resume();
       else if (i === 1) this.start();
       else if (i === 2) this.openOptions('pause');
-      else if (i === 3) this.openSelect();
+      else if (i === 3) { this.mode = 'controls'; this.controlsSel = 0; this.controlsFrom = 'pause'; this.game.sound.play('lock', 0.35); }
+      else if (i === 4) this.openSelect();
       else this.openMenu();
     }
   }
@@ -471,10 +499,10 @@ export class Menus {
 
     const veh = (VEHICLE_NAMES[SETTINGS.vehicle] || SETTINGS.vehicle).toUpperCase();
     const items = [
-      ['VEHÍCULO', veh, '←/→ O ENTER: CAMBIAR ENTRE A-10 Y APACHE'],
+      ['VEHÍCULO', veh, '←/→ O ENTER: A-10 · APACHE · F-14 · F-18'],
       ['MISIÓN', 'INICIAR', 'ELIGE ESCENARIO, DIFICULTAD, HORA Y TIEMPO; DESPEGA DESDE LA PISTA'],
-      ['OPCIONES', '', 'VOLUMEN, MOTOR, SONIDO, TECLADO, CRT, INSTRUMENTOS Y PANTALLA COMPLETA'],
-      ['CONTROLES', '', 'VER TECLAS DE VUELO Y ARMAMENTO'],
+      ['OPCIONES', '', 'VOLUMEN, MOTOR, VOZ, SONIDO, CRT, INSTRUMENTOS Y PANTALLA COMPLETA'],
+      ['CONTROLES', '', 'TECLAS Y AJUSTES DE TECLADO EN UNA SOLA PANTALLA'],
     ];
     items.forEach(([name, value, desc], i) => {
       const y = 92 + i * 18, sel = i === this.menuSel;
@@ -488,31 +516,51 @@ export class Menus {
 
   drawControls() {
     this.shade(0.55);
-    this.text('CONTROLES', UW / 2, 12, '#ffd23a', 3, 'center');
-    this.controlsBox(42);
-    this.box(30, 144, UW - 60, 100);
+    this.text('CONTROLES', UW / 2, 8, '#ffd23a', 2.4, 'center');
+    // Compact key reference
+    const climb = SETTINGS.invertPitch ? '↓ / ↑' : '↑ / ↓';
     const apache = SETTINGS.vehicle === 'apache';
-    const lines = apache ? [
-      'X / MAYÚS+X ROTA EL ARMAMENTO: SIGUIENTE / ANTERIOR.',
-      'ESPACIO DISPARA EL ARMA SELECCIONADA (CAÑÓN: MANTENER).',
-      'W/S CONTROLAN EL COLECTIVO: SUBIR Y BAJAR.',
-      'MORRO ABAJO: AVANZA. MORRO ARRIBA: RETROCEDE. ←→: ROLL Y VIRA LIGERO.',
-      'Q/E ACELERAN Y FRENAN; LA VELOCIDAD SE MANTIENE SOLA. A/D: YAW.',
-      'TAB / MAYÚS+TAB: BLANCO SIGUIENTE O ANTERIOR; F SUELTA BENGALAS.',
-      'V CAMBIA LA VISTA; H HUD CASCO; T VISOR NOCTURNO/TÉRMICO.',
-      'ATERRIZA SUAVE Y ACTIVA P (PARKING) PARA REPOSTAR, REARMAR Y REPARAR.',
+    const rows = apache ? [
+      [climb, 'PITCH'], ['← →', 'ROLL/VIRA'], ['W/S', 'COLECTIVO'], ['A/D', 'YAW'], ['Q/E', 'ACEL/FRENO'],
+      ['ESPACIO', 'DISPARAR'], ['X/MAYÚS+X', 'ARMA'], ['TAB/MAYÚS+TAB', 'BLANCO'], ['F', 'BENGALAS'],
+      ['V/H/T', 'VISTA/HUD/NV'], ['P/ESC', 'PARKING/PAUSA'],
     ] : [
-      'X / MAYÚS+X ROTA EL ARMAMENTO: SIGUIENTE / ANTERIOR.',
-      'ESPACIO DISPARA EL ARMA SELECCIONADA (CAÑÓN: MANTENER).',
-      'GIRA CON LAS FLECHAS; MANTÉN ↑/↓ PARA EL LOOP COMPLETO.',
-      'A/D GIRAN EL AVIÓN SOBRE SU EJE, SIN VIRAR (MANTENER).',
-      'Q/E HACEN UN TONEL DE ESQUIVA SUAVE, CON DERIVA LATERAL.',
-      'TAB / MAYÚS+TAB: BLANCO SIG./ANT.; F BENGALAS; G TREN (DESPEGUE/ATERRIZAJE).',
-      'V CAMBIA LA VISTA; H HUD CASCO; T VISOR NOCTURNO/TÉRMICO.',
-      'ATERRIZA CON TREN (G) Y ACTIVA P (PARKING) PARA FRENAR Y REARMAR.',
+      [climb, 'PITCH'], ['← →', 'GIRAR'], ['W/S', 'ACEL/FRENO'], ['A/D', 'EJE'], ['Q/E', 'TONEL'],
+      ['ESPACIO', 'DISPARAR'], ['X/MAYÚS+X', 'ARMA'], ['TAB/MAYÚS+TAB', 'BLANCO'], ['F/G', 'BENGALAS/TREN'],
+      ['V/H/T', 'VISTA/HUD/NV'], ['P/ESC', 'PARKING/PAUSA'],
     ];
-    lines.forEach((line, i) => this.text(line, 36, 152 + i * 12, '#c8d0e0', 1, 'left', '#000', UW - 72));
-    this.text('ESC O ENTER: VOLVER', UW / 2, 254, '#5a6a80', 1, 'center');
+    this.box(20, 28, UW - 40, 86);
+    rows.forEach(([k, d], i) => {
+      const col = i % 3, row = Math.floor(i / 3);
+      const x = 28 + col * 146, yy = 34 + row * 13;
+      this.text(k, x, yy, '#ffd23a');
+      this.text(d, x + 58, yy, '#a8b4c8', 1, 'left', '#000', 84);
+    });
+
+    // Configurable keyboard settings
+    this.text('AJUSTES DE TECLADO', UW / 2, 120, '#7fd0ff', 1.2, 'center');
+    const items = this.controlsRows();
+    items.forEach(([name, label, value], i) => {
+      const y = 134 + i * 16, sel = i === (this.controlsSel || 0), bx = UW / 2 - 150, bw = 300;
+      this.box(bx, y - 3, bw, 14, sel ? SEL : 'rgba(2,6,18,0.8)', sel ? '#ffd23a' : LINE);
+      if (name === 'back') {
+        this.text(value, UW / 2, y + 1, sel ? '#7dff3a' : '#c8d0e0', 1.1, 'center');
+        return;
+      }
+      this.text(label, bx + 8, y + 1, '#8a9ab0');
+      this.text('<', UW / 2 - 12, y + 1, sel ? '#ffd23a' : '#4a5a70');
+      this.text('>', bx + bw - 10, y + 1, sel ? '#ffd23a' : '#4a5a70');
+      if (typeof value === 'number') {
+        for (let k = 0; k < 10; k++) {
+          this.ctx.fillStyle = k < value / 10 ? '#ffb040' : '#1a2436';
+          this.ctx.fillRect(UW / 2 - 2 + k * 10, y + 1, 8, 5);
+        }
+        this.text(String(value), bx + bw - 22, y + 1, '#ffffff', 1, 'right');
+      } else {
+        this.text(value, UW / 2 + 56, y + 1, sel ? '#ffffff' : '#c8d0e0', 1, 'center');
+      }
+    });
+    this.text('FLECHAS: ELEGIR Y CAMBIAR · ESC: VOLVER', UW / 2, 254, '#5a6a80', 1, 'center');
   }
 
   drawSelect() {
@@ -611,11 +659,10 @@ export class Menus {
     this.shade(0.6);
     this.text('PAUSA', UW / 2, 12, '#ffd23a', 3, 'center');
     Menus.PAUSE.forEach((name, i) => {
-      const y = 42 + i * 17, sel = i === this.pauseSel;
-      this.box(UW / 2 - 70, y - 4, 140, 15, sel ? 'rgba(60,40,10,0.9)' : 'rgba(2,6,18,0.85)', sel ? '#ffd23a' : LINE);
+      const y = 48 + i * 18, sel = i === this.pauseSel;
+      this.box(UW / 2 - 80, y - 4, 160, 15, sel ? 'rgba(60,40,10,0.9)' : 'rgba(2,6,18,0.85)', sel ? '#ffd23a' : LINE);
       this.text(name, UW / 2, y, sel ? '#ffd23a' : '#c8d0e0', 1.1, 'center');
     });
-    this.controlsBox(132);
     const sound = this.game.sound.muted ? 'NO' : 'SÍ';
     this.text(`VOLUMEN ${SETTINGS.volume} · MOTOR ${SETTINGS.engine} · SONIDO ${sound} · CRT ${SETTINGS.crt ? 'SÍ' : 'NO'}`, UW / 2, 232, '#8a9ab0', 1, 'center');
     this.text('PUNTOS ' + this.game.score + ' · MISIÓN ' + this.game.world.mission, UW / 2, 244, '#7fd0ff', 1, 'center');
@@ -653,4 +700,4 @@ export class Menus {
   }
 }
 
-Menus.PAUSE = ['CONTINUAR', 'REINICIAR', 'OPCIONES', 'MISIÓN', 'MENÚ'];
+Menus.PAUSE = ['CONTINUAR', 'REINICIAR', 'OPCIONES', 'CONTROLES', 'MISIÓN', 'MENÚ'];

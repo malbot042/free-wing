@@ -4,8 +4,8 @@
 const VIEW_DISTANCES = { corta: 0.75, media: 1.0, larga: 1.25 }; // multiplier on each scenario's view radius
 const TIMES_OF_DAY = ["día", "atardecer", "noche"];
 const WEATHERS = ["despejado", "niebla", "lluvia"];
-const VEHICLES = ["a10", "apache"];
-const VEHICLE_NAMES = { a10: "A-10 Thunderbolt II", apache: "AH-64 Apache" };
+const VEHICLES = ["a10", "apache", "f14", "f18"];
+const VEHICLE_NAMES = { a10: "A-10 Thunderbolt II", apache: "AH-64 Apache", f14: "F-14 Tomcat", f18: "F/A-18 Hornet" };
 
 function readJSON(key) {
   try {
@@ -39,7 +39,7 @@ class Settings {
     this.helmetHud = "off"; // H: helmet visor HUD color: off, green, red, yellow, white
     this.crt = true; // old-monitor effect
     this.difficulty = "normal";
-    this.vehicle = "a10"; // a10 | apache
+    this.vehicle = "a10"; // a10 | apache | f14 | f18
     this.heliAssist = true; // hover/attitude assist for helicopter
     this.voice = true; // spoken notifications
     this.voiceVolume = 80; // 0..100

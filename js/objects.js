@@ -85,6 +85,7 @@ const TARGET_SPECS = {
   aaa: [12, 250, "antiaéreo"],
   sam: [10, 300, "lanzador SAM"],
   ship: [20, 220, "barco"],
+  bandit: [12, 500, "caza enemigo"],
 };
 
 const DEFENSES = ["aaa", "sam"];
@@ -125,9 +126,37 @@ class Target {
     return this.alive && this.contains(x, y, z);
   }
 
-  /** Move along a patrol route (ground vehicles). */
+  /** Move along a patrol route (ground vehicles / air bandits). */
   updateMove(dt, world) {
-    if (!this.alive || !this.route || this.route.length < 2 || this.moveSpeed <= 0) return;
+    if (!this.alive || this.moveSpeed <= 0) return;
+    if (this.kind === 'bandit') {
+      // simple air patrol / dogfight orbit
+      if (!this.route || this.route.length < 2) {
+        this._angle = (this._angle || 0) + (this.moveSpeed / Math.max(200, this.routeRadius || 800)) * dt;
+        const r = this.routeRadius || 800;
+        const cx = this.routeCenter ? this.routeCenter[0] : this.x;
+        const cz = this.routeCenter ? this.routeCenter[1] : this.z;
+        this.x = cx + Math.cos(this._angle) * r;
+        this.z = cz + Math.sin(this._angle) * r;
+        this.aimYaw = this._angle + Math.PI / 2;
+        this.y = this.baseAlt || 450;
+      } else {
+        const wp = this.route[this.routeIndex];
+        const tx = wp[0], tz = wp[1], ty = (wp[2] ?? this.baseAlt ?? 450);
+        const dx = tx - this.x, dz = tz - this.z, dy = ty - this.y;
+        const dist = Math.hypot(dx, dy, dz);
+        const step = this.moveSpeed * dt;
+        if (dist <= step || dist < 1) {
+          this.x = tx; this.y = ty; this.z = tz;
+          this.routeIndex = (this.routeIndex + 1) % this.route.length;
+        } else {
+          this.x += (dx / dist) * step; this.y += (dy / dist) * step; this.z += (dz / dist) * step;
+          this.aimYaw = Math.atan2(dx, dz);
+        }
+      }
+      return;
+    }
+    if (!this.route || this.route.length < 2) return;
     const [tx, tz] = this.route[this.routeIndex];
     const dx = tx - this.x;
     const dz = tz - this.z;

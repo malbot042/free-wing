@@ -48,6 +48,7 @@ class Game {
     this.newRecord = false;
     this.messageTime = 0;
     this.restart(true);
+    this.maybeDogfightMode();
   }
 
   get gameOver() {
@@ -67,6 +68,36 @@ class Game {
     this.newRecord = Records.update(this.recordKey, this.score, this.world.mission) || this.newRecord;
   }
 
+  spawnBandits(count = 4) {
+    const world = this.world;
+    if (!world || !world.targets) return;
+    const p = this.plane;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      const r = 1800 + i * 250;
+      const x = p.x + Math.cos(a) * r;
+      const z = p.z + Math.sin(a) * r;
+      const y = 500 + (i % 3) * 120;
+      const t = new Target('bandit', x, y, z, 10, 5, [120,140,160]);
+      t.moveSpeed = 120 + i * 10;
+      t.routeRadius = 900 + (i % 4) * 250;
+      t.routeCenter = [p.x + Math.cos(a) * 1200, p.z + Math.sin(a) * 1200];
+      t.baseAlt = y;
+      t._angle = a;
+      t.aimYaw = a + Math.PI / 2;
+      world.targets.push(t);
+    }
+  }
+
+  maybeDogfightMode() {
+    const fighter = this.plane && (this.plane.vehicleType === 'f14' || this.plane.vehicleType === 'f18');
+    if (!fighter) return;
+    const mission = this.world ? this.world.mission : 1;
+    const count = Math.min(2 + mission + (this.level ? this.level.defenses : 0), 8);
+    this.spawnBandits(count);
+    this.say(`Dogfight: ${count} cazas enemigos en el sector`, 4.0);
+  }
+
   startNextMission() {
     const world = this.world;
     world.startMission(world.mission + 1);
@@ -75,6 +106,7 @@ class Game {
     this.locked = null;
     this.scanTimer = 0;
     this.defenses = new Defenses();
+    this.maybeDogfightMode();
     const defenses = world.targets.filter((t) => isDefense(t.kind)).length;
     this.say(`Misión ${world.mission}: ${world.targets.length} objetivos, ${defenses} defensas antiaéreas`, 4.0);
     this.sound.play("chime", 0.6);
@@ -108,7 +140,14 @@ class Game {
     this.bombs = new Bombs();
     this.rockets = new Rockets();
     this.defenses = new Defenses();
-    this.flares = C.FLARES;
+    const spec = (typeof VEHICLE_SPECS !== 'undefined' && VEHICLE_SPECS[this.plane.vehicleType]) || null;
+    this.flares = spec ? spec.flares : C.FLARES;
+    if (spec) {
+      this.gun.rounds = spec.gunRounds;
+      this.launcher.count = spec.missiles;
+      this.bombs.count = spec.bombs;
+      this.rockets.count = spec.rockets;
+    }
     this.crashTitle = "¡Te has estrellado!";
     this.flash = this.shake = 0;
     this.effects = new Effects();
@@ -811,15 +850,21 @@ class Game {
   /** Stopped on the runway/helipad: fill the tank and reload the cannon and missiles. */
   rearm() {
     const p = this.plane;
-    const full = this.gun.rounds === C.GUN_ROUNDS && this.launcher.count === C.MISSILES && p.fuel >= 0.999
-      && this.bombs.count === C.BOMBS && this.rockets.count === C.ROCKETS && p.health >= 100 && this.flares === C.FLARES;
+    const spec = (typeof VEHICLE_SPECS !== 'undefined' && VEHICLE_SPECS[p.vehicleType]) || null;
+    const maxGun = spec ? spec.gunRounds : C.GUN_ROUNDS;
+    const maxMis = spec ? spec.missiles : C.MISSILES;
+    const maxBomb = spec ? spec.bombs : C.BOMBS;
+    const maxRkt = spec ? spec.rockets : C.ROCKETS;
+    const maxFlares = spec ? spec.flares : C.FLARES;
+    const full = this.gun.rounds === maxGun && this.launcher.count === maxMis && p.fuel >= 0.999
+      && this.bombs.count === maxBomb && this.rockets.count === maxRkt && p.health >= 100 && this.flares === maxFlares;
     const onPad = this.onRunway() || (p.vehicleType === 'apache' && this.onHelipad());
     if (onPad && p.parkingBrake && p.speed < C.REARM_SPEED && !full) {
-      this.gun.rounds = C.GUN_ROUNDS;
-      this.launcher.count = C.MISSILES;
-      this.bombs.count = C.BOMBS;
-      this.rockets.count = C.ROCKETS;
-      this.flares = C.FLARES;
+      this.gun.rounds = maxGun;
+      this.launcher.count = maxMis;
+      this.bombs.count = maxBomb;
+      this.rockets.count = maxRkt;
+      this.flares = maxFlares;
       p.fuel = 1.0;
       p.health = 100.0;
       this.say("Repostado, rearmado y reparado");

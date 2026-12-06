@@ -154,3 +154,11 @@ const DIFFICULTIES = {
 };
 
 const GRAVITY = 9.81;
+
+
+const VEHICLE_SPECS = {
+  a10:    { name: 'A-10 Thunderbolt II', type: 'attack',  maxSpeed: 200, minSpeed: 45, stallSpeed: 58, takeoffSpeed: 64, engineFull: 190, engineIdle: 55, startSpeed: 136, startThrottle: 0.6, throttleRate: 0.4, rollRate: 1.5, pitchRate: 0.65, turnGain: 2.0, wingspan: 17.5, gunRounds: 1150, missiles: 6, bombs: 6, rockets: 38, flares: 30 },
+  apache: { name: 'AH-64 Apache',       type: 'heli',    maxSpeed: 77.8, minSpeed: 0,  stallSpeed: 0,  takeoffSpeed: 0,  engineFull: 77.8, engineIdle: 0, startSpeed: 0, startThrottle: 0.55, throttleRate: 0.4, rollRate: 1.2, pitchRate: 0.7, turnGain: 1.0, wingspan: 14.6, gunRounds: 600, missiles: 8, bombs: 0, rockets: 38, flares: 30 },
+  f14:    { name: 'F-14 Tomcat',         type: 'fighter', maxSpeed: 340, minSpeed: 70, stallSpeed: 85, takeoffSpeed: 90, engineFull: 320, engineIdle: 85, startSpeed: 180, startThrottle: 0.65, throttleRate: 0.5, rollRate: 2.2, pitchRate: 0.85, turnGain: 2.6, wingspan: 19.5, gunRounds: 675, missiles: 8, bombs: 0, rockets: 0, flares: 60 },
+  f18:    { name: 'F/A-18 Hornet',       type: 'fighter', maxSpeed: 320, minSpeed: 68, stallSpeed: 82, takeoffSpeed: 88, engineFull: 305, engineIdle: 82, startSpeed: 170, startThrottle: 0.65, throttleRate: 0.55, rollRate: 2.4, pitchRate: 0.9, turnGain: 2.8, wingspan: 12.3, gunRounds: 570, missiles: 8, bombs: 0, rockets: 0, flares: 60 },
+};

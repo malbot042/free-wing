@@ -1062,6 +1062,16 @@ export class View3D {
         add(new THREE.CylinderGeometry(0.32, 0.32, 0.5, 8), dark, r * 0.25, 2.2, 0, 0, 0, Math.PI / 2); // mantlet
         break;
       }
+      case 'bandit': {
+        const body = mat([150, 60, 60]);
+        const darkB = mat([80, 40, 40]);
+        add(new THREE.CylinderGeometry(0.7, 0.9, 10, 8), body, 0, 0, 0, Math.PI / 2, 0, 0); // fuselage
+        add(new THREE.BoxGeometry(8.5, 0.15, 2.2), darkB, 0, 0, -0.4); // wings
+        add(new THREE.BoxGeometry(3.0, 0.12, 1.2), darkB, 0, 0.2, -3.8); // tailplane
+        add(new THREE.BoxGeometry(0.12, 2.0, 1.4), darkB, 0, 1.0, -4.0); // vertical tail
+        add(new THREE.SphereGeometry(0.75, 8, 8), mat([120, 180, 220]), 0, 0.1, 4.2); // canopy/nose
+        break;
+      }
       default: {
         add(new THREE.BoxGeometry(r * 2, h, r * (t.alongX ? 2 : 1.2)), baseMat, 0, h / 2, 0);
       }

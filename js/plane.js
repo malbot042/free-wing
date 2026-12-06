@@ -14,6 +14,7 @@ class Plane {
 
   reset(x, z, yaw, altitude) {
     this.vehicleType = (typeof SETTINGS !== 'undefined' && SETTINGS.vehicle) ? SETTINGS.vehicle : 'a10';
+    this.spec = (typeof VEHICLE_SPECS !== 'undefined' && VEHICLE_SPECS[this.vehicleType]) || VEHICLE_SPECS?.a10 || null;
     this.x = x;
     this.y = altitude;
     this.z = z;
@@ -23,8 +24,9 @@ class Plane {
     this.axis = 0; // extra roll about the nose (A/D), does not turn
     this.roll = 0; // total roll shown by the model, camera and instruments
     const apache = this.vehicleType === 'apache';
-    this.speed = apache ? 0 : C.START_SPEED;
-    this.throttle = apache ? 0.55 : C.START_THROTTLE;
+    const spec = this.spec;
+    this.speed = apache ? 0 : (spec ? spec.startSpeed : C.START_SPEED);
+    this.throttle = apache ? 0.55 : (spec ? spec.startThrottle : C.START_THROTTLE);
     this.vy = 0;
     this.onGround = false;
     this.stalled = false;
@@ -40,7 +42,7 @@ class Plane {
     this.yawRate = 0;
     this.speedCmd = 0;
     this.gearDown = this.vehicleType === 'apache';
-    this.parkingBrake = false;
+    this.parkingBrake = apache;
   }
 
   /** Q/E: a full 360° barrel roll about the nose, with a sideways drift. */
@@ -192,7 +194,8 @@ class Plane {
     axialIn *= ks;
     speedIn *= ks;
     if (this.vehicleType === 'apache') return this.helicopterUpdate(dt, rollIn, pitchIn, throttleIn, groundH, groundOk, axialIn, speedIn);
-    this.throttle = clamp(this.throttle + throttleIn * C.THROTTLE_RATE * dt, 0, 1);
+    const spec = this.spec || (typeof VEHICLE_SPECS!=='undefined' && VEHICLE_SPECS.a10) || null;
+    this.throttle = clamp(this.throttle + throttleIn * ((spec&&spec.throttleRate)||C.THROTTLE_RATE) * dt, 0, 1);
 
     // Arrows bank and turn. A/D roll the plane about its nose without turning. Q/E is a barrel roll.
     const maxRoll = rad(C.MAX_ROLL);
@@ -216,7 +219,7 @@ class Plane {
         this.axis = this.spinBase;
       }
     } else {
-      if (rollIn) this.bank += rollIn * C.ROLL_RATE * dt;
+      if (rollIn) this.bank += rollIn * ((spec&&spec.rollRate)||C.ROLL_RATE) * dt;
       else if (SETTINGS.autoLevel) this.bank -= this.bank * 1.3 * dt;
       this.bank = clamp(this.bank, -maxRoll, maxRoll);
       if (axialIn) this.axis += axialIn * C.AXIAL_ROLL_RATE * dt;
@@ -229,7 +232,7 @@ class Plane {
     this.roll = this.bank + this.axis;
 
     // Pitch: no stop at the vertical, so a held key flies a complete loop; near level it settles.
-    const pDelta = pitchIn ? pitchIn * C.PITCH_RATE * dt : 0;
+    const pDelta = pitchIn ? pitchIn * ((spec&&spec.pitchRate)||C.PITCH_RATE) * dt : 0;
     if (pDelta) this.pitch += pDelta;
     this.pitch = mod(this.pitch + Math.PI, TAU) - Math.PI;
     // Past the vertical (half a loop) the same physical attitude is written as heading+180°,
@@ -249,11 +252,11 @@ class Plane {
     if (!pitchIn && SETTINGS.autoLevel) {
       this.pitch -= this.pitch * 0.9 * dt;
     }
-    this.stalled = this.speed < C.STALL_SPEED && !this.onGround;
+    this.stalled = this.speed < ((spec&&spec.stallSpeed)||C.STALL_SPEED) && !this.onGround;
     if (this.stalled) this.pitch -= 0.7 * dt; // nose drops when the wings stop lifting
     if (this.onGround) {
       // The nose can't go below the runway, and only lifts once fast enough to take off
-      const canTakeOff = this.speed >= C.TAKEOFF_SPEED && (this.gearDown || this.vehicleType === 'apache');
+      const canTakeOff = this.speed >= ((spec&&spec.takeoffSpeed)||C.TAKEOFF_SPEED) && (this.gearDown || this.vehicleType === 'apache');
       this.pitch = canTakeOff ? clamp(this.pitch, 0, rad(45)) : 0;
     }
 
@@ -263,8 +266,8 @@ class Plane {
     }
     let power = this.fuel > 0 ? this.throttle : 0;
     if (this.health < C.PLANE_DAMAGED) power *= 0.75; // a damaged engine can't give full thrust
-    const idle = this.onGround || this.fuel <= 0 ? 0 : C.ENGINE_IDLE_SPEED;
-    const target = idle + power * (C.ENGINE_FULL_SPEED - idle);
+    const idle = this.onGround || this.fuel <= 0 ? 0 : ((spec&&spec.engineIdle)||C.ENGINE_IDLE_SPEED);
+    const target = idle + power * (((spec&&spec.engineFull)||C.ENGINE_FULL_SPEED) - idle);
     const response = this.onGround ? C.GROUND_ENGINE_RESPONSE : C.ENGINE_RESPONSE;
     // Thrust and drag are limited, so a steep climb bleeds speed like in a real A-10
     const engine = clamp((target - this.speed) * response, -C.ENGINE_MAX_DECEL, C.ENGINE_MAX_ACCEL);
@@ -274,8 +277,8 @@ class Plane {
       const brakes = this.parkingBrake ? 10.0 : (this.throttle < 0.15 ? 1.2 : 0);
       accel -= rolling + brakes;
     }
-    const low = this.onGround ? 0 : C.MIN_SPEED;
-    this.speed = clamp(this.speed + accel * dt, low, C.MAX_SPEED);
+    const low = this.onGround ? 0 : ((spec&&spec.minSpeed)||C.MIN_SPEED);
+    this.speed = clamp(this.speed + accel * dt, low, ((spec&&spec.maxSpeed)||C.MAX_SPEED));
 
     // Turning: banked wings turn the plane; on the ground the arrows steer
     if (this.onGround) this.yaw += rollIn * 0.6 * dt;

@@ -26,7 +26,6 @@ class OptionsMenu {
       ["voice", "Voz avisos", yesNo(s.voice)],
       ["voiceVolume", "Volumen voz", `${s.voiceVolume}%`],
       ["voiceGender", "Voz tipo", s.voiceGender === 'male' ? 'masculino' : 'femenino'],
-      ["invertPitch", "Morro arriba con", s.climbKey],
       ["view", "Distancia de visión", s.view],
       ["timeOfDay", "Momento del día", s.timeOfDay],
       ["weather", "Clima", s.weather],
