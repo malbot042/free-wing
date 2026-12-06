@@ -1038,13 +1038,18 @@ class Instruments {
 
     this.drawTargetIcon(ctx, target, cx, m.y + 34, Math.min(14, m.h * 0.14), statusCol);
     // miniatura de avión objetivo
-    if (target.kind === 'bandit') {
-      const ax = m.x + m.w - 22, ay = m.y + 30;
+    if (['bandit','f16','mirage','typhoon'].includes(target.kind)) {
+      const ax = m.x + m.w - 22, ay = m.y + 32;
       ctx.save();
-      ctx.strokeStyle = statusCol; ctx.fillStyle = statusCol; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(ax, ay - 8); ctx.lineTo(ax + 2, ay - 2); ctx.lineTo(ax + 2, ay + 5); ctx.lineTo(ax - 2, ay + 5); ctx.lineTo(ax - 2, ay - 2); ctx.closePath(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(ax - 8, ay); ctx.lineTo(ax + 8, ay); ctx.lineTo(ax + 6, ay + 2); ctx.lineTo(ax - 6, ay + 2); ctx.closePath(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(ax - 4, ay + 5); ctx.lineTo(ax + 4, ay + 5); ctx.lineTo(ax + 3, ay + 7); ctx.lineTo(ax - 3, ay + 7); ctx.closePath(); ctx.stroke();
+      ctx.strokeStyle = statusCol; ctx.lineWidth = 1.2;
+      // fuselaje
+      ctx.beginPath(); ctx.moveTo(ax, ay - 9); ctx.lineTo(ax + 2, ay - 4); ctx.lineTo(ax + 2, ay + 6); ctx.lineTo(ax - 2, ay + 6); ctx.lineTo(ax - 2, ay - 4); ctx.closePath(); ctx.stroke();
+      // alas (swept fighter)
+      ctx.beginPath(); ctx.moveTo(ax - 8, ay + 1); ctx.lineTo(ax - 2, ay - 1); ctx.lineTo(ax + 2, ay - 1); ctx.lineTo(ax + 8, ay + 1); ctx.lineTo(ax + 6, ay + 3); ctx.lineTo(ax + 2, ay + 2); ctx.lineTo(ax - 2, ay + 2); ctx.lineTo(ax - 6, ay + 3); ctx.closePath(); ctx.stroke();
+      // cola
+      ctx.beginPath(); ctx.moveTo(ax - 4, ay + 6); ctx.lineTo(ax + 4, ay + 6); ctx.lineTo(ax + 3, ay + 8); ctx.lineTo(ax - 3, ay + 8); ctx.closePath(); ctx.stroke();
+      // deriva
+      ctx.beginPath(); ctx.moveTo(ax, ay + 4); ctx.lineTo(ax, ay + 7); ctx.stroke();
       ctx.restore();
     }
     const name = (target.name || target.kind || "OBJETIVO").toUpperCase();

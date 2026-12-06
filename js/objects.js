@@ -86,6 +86,9 @@ const TARGET_SPECS = {
   sam: [10, 300, "lanzador SAM"],
   ship: [20, 220, "barco"],
   bandit: [12, 500, "caza enemigo"],
+  f16:    [10, 450, "F-16 enemigo"],
+  mirage: [10, 450, "Mirage 2000 enemigo"],
+  typhoon:[12, 500, "Eurofighter enemigo"],
 };
 
 const DEFENSES = ["aaa", "sam"];
@@ -129,7 +132,7 @@ class Target {
   /** Move along a patrol route (ground vehicles / air bandits). */
   updateMove(dt, world) {
     if (!this.alive || this.moveSpeed <= 0) return;
-    if (this.kind === 'bandit') {
+    if (this.kind === 'bandit' || this.kind === 'f16' || this.kind === 'mirage' || this.kind === 'typhoon') {
       // simple air patrol / dogfight orbit
       if (!this.route || this.route.length < 2) {
         this._angle = (this._angle || 0) + (this.moveSpeed / Math.max(200, this.routeRadius || 800)) * dt;

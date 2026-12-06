@@ -1261,7 +1261,10 @@ export class View3D {
         add(new THREE.CylinderGeometry(0.32, 0.32, 0.5, 8), dark, r * 0.25, 2.2, 0, 0, 0, Math.PI / 2); // mantlet
         break;
       }
-      case 'bandit': {
+      case 'bandit':
+      case 'f16':
+      case 'mirage':
+      case 'typhoon': {
         const body = mat([150, 60, 60]);
         const darkB = mat([80, 40, 40]);
         add(new THREE.CylinderGeometry(0.7, 0.9, 10, 8), body, 0, 0, 0, Math.PI / 2, 0, 0); // fuselage
