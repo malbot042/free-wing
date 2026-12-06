@@ -1265,13 +1265,45 @@ export class View3D {
       case 'f16':
       case 'mirage':
       case 'typhoon': {
-        const body = mat([150, 60, 60]);
-        const darkB = mat([80, 40, 40]);
-        add(new THREE.CylinderGeometry(0.7, 0.9, 10, 8), body, 0, 0, 0, Math.PI / 2, 0, 0); // fuselage
-        add(new THREE.BoxGeometry(8.5, 0.15, 2.2), darkB, 0, 0, -0.4); // wings
-        add(new THREE.BoxGeometry(3.0, 0.12, 1.2), darkB, 0, 0.2, -3.8); // tailplane
-        add(new THREE.BoxGeometry(0.12, 2.0, 1.4), darkB, 0, 1.0, -4.0); // vertical tail
-        add(new THREE.SphereGeometry(0.75, 8, 8), mat([120, 180, 220]), 0, 0.1, 4.2); // canopy/nose
+        const body = mat(t.kind === 'mirage' ? [130, 140, 160] : t.kind === 'typhoon' ? [110, 120, 135] : [145, 150, 160]);
+        const darkB = mat([70, 75, 85]);
+        const redB = mat([170, 55, 55]);
+        const glassB = mat([90, 150, 200]);
+        // fuselage
+        add(new THREE.CylinderGeometry(0.85, 0.75, 11.5, 10), body, 0, 0, 0, Math.PI / 2, 0, 0);
+        // nose cone
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.8, 10), body);
+        nose.rotation.x = Math.PI / 2; nose.position.set(0, -0.05, -6.6); g.add(nose);
+        // canopy
+        add(new THREE.SphereGeometry(0.7, 10, 8), glassB, 0, 0.75, -2.8);
+        // wings (delta-ish for mirage, swept for others)
+        if (t.kind === 'mirage') {
+          add(new THREE.BoxGeometry(9.5, 0.18, 3.8), darkB, 0, -0.05, 0.8);
+          add(new THREE.BoxGeometry(6.0, 0.16, 2.2), darkB, 0, -0.05, -0.8);
+        } else {
+          for (const side of [-1,1]) {
+            const w = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 2.4), darkB);
+            w.position.set(side*3.2, -0.05, 0.6); w.rotation.y = side * -0.28; g.add(w);
+          }
+        }
+        // tailplanes
+        add(new THREE.BoxGeometry(4.8, 0.14, 1.5), darkB, 0, 0.15, 4.8);
+        // vertical tail(s)
+        if (t.kind === 'typhoon' || t.kind === 'f16') {
+          add(new THREE.BoxGeometry(0.14, 2.2, 1.8), darkB, 0, 1.2, 4.6);
+        } else {
+          add(new THREE.BoxGeometry(0.14, 2.2, 1.8), darkB, 0, 1.2, 4.6);
+        }
+        // intake
+        add(new THREE.BoxGeometry(1.2, 0.7, 1.8), darkB, 0, -0.55, -1.5);
+        // exhaust
+        const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 1.2, 8), darkB);
+        ex.rotation.x = Math.PI/2; ex.position.set(0,-0.1,5.8); g.add(ex);
+        // markings / missiles
+        for (const side of [-1,1]) {
+          const msl = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,2.2,6), redB);
+          msl.rotation.x = Math.PI/2; msl.position.set(side*2.8,-0.45,0.4); g.add(msl);
+        }
         break;
       }
       default: {

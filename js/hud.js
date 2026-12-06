@@ -143,6 +143,23 @@ class Hud {
       p.y + fy * 700 + pvy * t - 0.5 * GRAVITY * t * t,
       p.z + fz * 700 + pvz * t
     );
+    const locked = game.locked;
+    // Predicción: ¿los proyectiles impactarán en el objetivo?
+    let gunSolutionHit = false;
+    if (aim && locked && locked.alive) {
+      const distT = dist3([p.x, p.y, p.z], locked.center);
+      const tFlight = distT / Math.max(1, C.GUN_SPEED + p.speed);
+      const tvx = (locked.moveSpeed || 0) * Math.sin(locked.aimYaw || 0);
+      const tvz = (locked.moveSpeed || 0) * Math.cos(locked.aimYaw || 0);
+      const pred = cam.project(locked.center[0] + tvx * tFlight, locked.center[1] + (locked.height ? locked.height*0.5 : 0), locked.center[2] + tvz * tFlight);
+      if (pred) {
+        const dx = aim[0][0] - pred[0][0];
+        const dy = aim[0][1] - pred[0][1];
+        const dpx = Math.hypot(dx, dy);
+        const rHit = Math.max(22, Math.min(70, 12000 / Math.max(distT, 200)));
+        gunSolutionHit = dpx < rHit;
+      }
+    }
     // Nose boresight reference - helps align the helicopter nose
     const nose = cam.project(p.x + fx * 900, p.y + fy * 900, p.z + fz * 900);
     if (nose) {
@@ -155,30 +172,34 @@ class Hud {
     if (aim) {
       const [x, y] = aim[0];
       const hit = (game.gunHitFlash || 0) > 0;
-      const col = hit ? "rgb(255,255,120)" : HUD_GREEN;
-      const w = hit ? 3 : 2;
-      ringCircle(ctx, col, [x, y], hit ? 18 : 15, w);
+      const sol = gunSolutionHit;
+      const col = hit ? "rgb(255,255,120)" : (sol ? "rgb(120,255,140)" : HUD_GREEN);
+      const w = (hit || sol) ? 3 : 2;
+      ringCircle(ctx, col, [x, y], hit ? 18 : (sol ? 17 : 15), w);
       fillCircle(ctx, col, [x, y], hit ? 3 : 2);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        drawLine(ctx, col, [x + dx * 19, y + dy * 19], [x + dx * (hit ? 30 : 27), y + dy * (hit ? 30 : 27)], w);
+        drawLine(ctx, col, [x + dx * 19, y + dy * 19], [x + dx * (hit ? 30 : (sol ? 29 : 27)), y + dy * (hit ? 30 : (sol ? 29 : 27))], w);
       }
       if (hit) {
         drawLine(ctx, col, [x - 6, y - 6], [x + 6, y + 6], 2);
         drawLine(ctx, col, [x + 6, y - 6], [x - 6, y + 6], 2);
       }
+      if (sol && !hit) {
+        this.blitText(FONT_SMALL, "IMPACTO", col, [x, y - 24], "midbottom");
+      }
     }
     const kind = SECONDARY[game.secondary][0];
     if (kind === "bomb") this.ccip(game, aim);
     else if (kind === "rocket") this.rocketSight(game);
-    const locked = game.locked;
     if (locked && locked.alive) {
       const target = cam.project(...locked.center);
       if (target) {
         const [x, y] = target[0];
         const size = 16;
-        strokePoly(ctx, YELLOW, [[x, y - size], [x + size, y], [x, y + size], [x - size, y]], 2);
+        const col = gunSolutionHit ? "rgb(120,255,140)" : YELLOW;
+        strokePoly(ctx, col, [[x, y - size], [x + size, y], [x, y + size], [x - size, y]], 2);
         const dist = dist3([p.x, p.y, p.z], locked.center);
-        this.blitText(FONT_SMALL, `${(dist / 1000).toFixed(1)} km`, YELLOW, [x, y + size + 3], "midtop");
+        this.blitText(FONT_SMALL, `${(dist / 1000).toFixed(1)} km`, col, [x, y + size + 3], "midtop");
       }
     }
   }
