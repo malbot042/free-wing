@@ -1,6 +1,6 @@
-# A-10 Thunderbolt II / AH-64 Apache
+# A-10 Thunderbolt II / AH-64 Apache / F-14 / F-18
 
-Simulador arcade para navegador de un **A-10 Thunderbolt II** y un **AH-64 Apache** (evolución de *Alas Libres*), con vista 3D en three.js. Vuelas en cuatro escenarios infinitos y cumples misiones de ataque a tierra con cañón GAU-8, misiles Maverick, bombas Mk-82 y cohetes Hydra, mientras las defensas antiaéreas te disparan. Elige el vehículo en la pantalla de selección de misión.
+Simulador arcade para navegador de **A-10 Thunderbolt II**, **AH-64 Apache**, **F-14 Tomcat** y **F/A-18 Hornet** (evolución de *Alas Libres*), con vista 3D en three.js. Vuelas en cuatro escenarios infinitos y cumples misiones de ataque a tierra y combate aéreo, con armamento según aeronave, mientras las defensas antiaéreas y cazas enemigos (MiG/Sukhoi) te disparan. Elige el vehículo en la pantalla de selección de misión.
 
 Es HTML y JavaScript puro, sin dependencias ni paso de compilación: Canvas 2D para el HUD/instrumentos y Web Audio para el sonido, que se genera por código.
 
@@ -15,7 +15,7 @@ python3 -m http.server 8000
 # y abre http://localhost:8000
 ```
 
-En la pantalla de título eliges el escenario con **1-4** (o con las flechas) y el vehículo (A-10 / Apache), y pulsas **Espacio**. La misión empieza en **pista, listo para despegar** (el A-10 con tren abajo y freno de parking; el Apache en el **helipuerto**). El sonido arranca con la primera tecla que pulses, porque los navegadores no permiten reproducir audio antes.
+En la pantalla de título eliges el escenario con **1-4** (o con las flechas) y el vehículo (A-10 / Apache / F-14 / F-18), y pulsas **Espacio**. La misión empieza en **pista, listo para despegar** (aviones de ala fija con tren abajo y freno de parking; el Apache en el **helipuerto**). El sonido arranca con la primera tecla que pulses, porque los navegadores no permiten reproducir audio antes.
 
 | Tecla | Acción |
 |---|---|
@@ -25,11 +25,11 @@ En la pantalla de título eliges el escenario con **1-4** (o con las flechas) y 
 | Q / E | A-10: tonel de esquiva 360° con deriva lateral. Apache: acelerar / frenar velocidad de avance (se mantiene; permite reversa) |
 | W / S | A-10: más / menos motor. Apache: colectivo (subir / bajar) |
 | Espacio | Disparar el arma seleccionada (cañón: mantener) |
-| M | Disparar el arma seleccionada (alternativa) |
-| X / Shift+X | Cambiar armamento siguiente / anterior: Cañón GAU-8, Maverick, bombas Mk-82, cohetes Hydra |
+| M | Alternar mapa satelital/terreno en el radar (overlay con cotas) |
+| X / Shift+X | Cambiar armamento siguiente / anterior (según aeronave) |
 | Tab / Shift+Tab | Cambiar al blanco siguiente / anterior (empieza por el más cercano) |
 | F | Soltar bengalas |
-| G | Tren de aterrizaje (A-10) |
+| G | Tren de aterrizaje (ala fija) |
 | P | Freno de parking (y rearme/repostaje/reparación en pista o helipuerto, detenido) |
 | H | HUD del casco: cicla apagado, verde, rojo, amarillo, blanco (velocidad, altitud, horizonte) |
 | V | Cambiar vista: persecución, objetivo del radar y frontal |
@@ -47,7 +47,19 @@ La página ocupa toda la ventana y la vista se adapta al tamaño.
 
 ### AH-64 Apache
 
-En el menú de selección puedes elegir **AH-64 Apache**. Controles: `W/S` colectivo (subir/bajar), flechas cíclico (pitch/roll), `A/D` pedales de yaw, `Q/E` velocidad de avance/freno (mantenida). El Apache opera desde el **helipuerto** y muestra indicadores **MOT** (avance) y **ROT** (rotor/colectivo) en el panel. El resto de armas, HUD y misiones se comparten con el A-10.
+En el menú de selección puedes elegir **AH-64 Apache**. Controles: `W/S` colectivo (subir/bajar), flechas cíclico (pitch/roll), `A/D` pedales de yaw, `Q/E` velocidad de avance/freno (mantenida). El Apache opera desde el **helipuerto** y muestra indicadores **MOT** (avance) y **ROT** (rotor/colectivo) en el panel.
+
+### F-14 Tomcat / F/A-18 Hornet
+
+Cazas seleccionables para **combate aéreo (dogfight)**. En modos F-14/F-18 predominan los cazas enemigos (MiG-21/MiG-29/Su-27). El F-14 tiene alas de geometría variable (se abren a baja velocidad y se repliegan a alta/supersónica). Cada avión tiene velocidad máxima y armamento propio.
+
+## Instrumentos y HUD
+
+- Velocímetro con marcas **VS** (sustentación mínima), **TO** (despegue), **M1/M1.2** (sónico/supersónico) y barra **MOTOR** proporcional a la velocidad (50% = 50% de la velocidad máxima).
+- Brújula superior tipo cinta con marcas de **RWY** (pista) y **TGT** (objetivo).
+- Paneles separados: **OBJETIVO** (miniatura, distancia, rumbo, velocidad/altitud), **NAVE** (miniatura/estado) y **ARMAMENTO**.
+- Radar con overlay de mapa (`M`) y zoom (`Z`).
+- Retícula de cañón: ilumina/indica **IMPACTO** cuando la solución de tiro coincide con el objetivo.
 
 ## Misiones, aviones y récords
 
@@ -67,10 +79,12 @@ Los elementos del escenario (casas, árboles, objetivos) pueden **destruirse** y
 
 ## Armas
 
-- **Cañón:** 1.150 proyectiles. El círculo verde marca dónde estarán las balas a unos 700 m.
-- **Misiles Maverick (6):** el blanco más centrado delante del avión (cono de 15°, menos de 2,5 km) se fija solo, con un rombo amarillo. Tab cambia a otro.
-- **Bombas Mk-82 (6):** caída libre. El círculo **CCIP** marca dónde caería una bomba soltada en ese momento.
-- **Cohetes Hydra (38):** sin guía, en ráfagas de 4. Apunta con la retícula naranja.
+El armamento depende de la aeronave (A-10: GAU-8/Maverick/Mk-82/Hydra; Apache: M230/Hellfire/Hydra; F-14/F-18: cañón + misiles aire-aire).
+
+- **Cañón:** la retícula verde marca la solución de tiro; ilumina/indica **IMPACTO** cuando va a acertar.
+- **Misiles:** el blanco más centrado delante (cono/rango) se fija con rombo amarillo. `Tab/Shift+Tab` cambia de blanco.
+- **Bombas:** caída libre con marcador **CCIP**.
+- **Cohetes:** sin guía, en ráfagas.
 
 El panel de **ARMAMENTO** muestra el arma seleccionada y la munición en grande.
 
@@ -78,6 +92,7 @@ El panel de **ARMAMENTO** muestra el arma seleccionada y la munición en grande.
 
 - **Antiaéreos (AAA):** ráfagas de flak que estallan cerca del avión. Alcance de unos 2 km.
 - **Lanzadores SAM:** misiles que te persiguen desde 4,5 km; suena una alarma y aparece **¡MISIL!**. Suelta **bengalas (F)** y vira fuerte.
+- **Cazas enemigos (MiG-21 / MiG-29 / Su-27):** aparecen en modo dogfight (F-14/F-18) como objetivos aéreos.
 - **La pista es zona segura:** a menos de 2,5 km de ella no te disparan y los misiles pierden el blanco.
 - **Daños:** la barra INTEG marca la integridad. Por debajo de la mitad el motor echa humo y pierde empuje.
 
@@ -87,11 +102,11 @@ El A-10 despega/aterriza en la **pista** (con tren `G` bajado). El Apache despeg
 
 ## Alertas y avisos
 
-El simulador emite pitidos y muestra avisos en el panel de misión cuando hay peligro (por ejemplo: proximidad de suelo, tren abajo a velocidad/altura, obstáculo en trayectoria a menos de 1 km, misil, pérdida, combustible bajo, etc.).
+El simulador emite pitidos y muestra avisos en el panel de misión cuando hay peligro (por ejemplo: proximidad de suelo, tren abajo a velocidad/altura, obstáculo en trayectoria a menos de 1 km, misil, pérdida, combustible bajo, etc.). También incluye **avisos por voz** (Web Speech API) configurables en opciones (activar/desactivar, volumen, voz femenina/masculina), por ejemplo “¡Humo en el aire! Atención misil”. 
 
 ## Opciones
 
-Dificultad, volumen general, volumen del motor, sensibilidad del teclado, estabilizar al soltar, eje de cabeceo, distancia de visión, momento del día (día, atardecer, noche), clima (despejado, niebla, lluvia), pantalla completa, instrumentos y **efecto monitor CRT**. Se guardan en el `localStorage` del navegador.
+Dificultad, volumen general, volumen del motor, sensibilidad del teclado, estabilizar al soltar, eje de cabeceo, distancia de visión, momento del día (día, atardecer, noche), clima (despejado, niebla, lluvia), pantalla completa, instrumentos, avisos por voz y **efecto monitor CRT**. Se guardan en el `localStorage` del navegador.
 
 ## Código
 
@@ -105,7 +120,8 @@ Cada archivo de `js/` corresponde a un módulo del original en Python:
 | `atmosphere.js` | Momento del día y clima |
 | `objects.js`, `scenarios.js`, `world.js` | Objetos, los tres escenarios y el mundo procedural por casillas |
 | `render.js` | Cielo, terreno, objetos, pista y sombra, en orden de profundidad |
-| `plane.js` | Modelo de vuelo y dibujo del A-10 |
+| `view3d.js` | Render 3D (three.js): modelos, escenario, cámara, partículas y showcase |
+| `plane.js` | Modelo de vuelo y física (A-10/Apache/F-14/F-18) |
 | `weapons.js`, `enemies.js` | Armas, efectos y defensas antiaéreas |
 | `hud.js`, `instruments.js`, `radar.js`, `menu.js` | Interfaz |
 | `crt.js`, `sound.js`, `storage.js` | Efecto CRT, sonido sintetizado y guardado |

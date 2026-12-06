@@ -296,8 +296,10 @@ class Instruments {
 
     const cardinal = COMPASS[Math.trunc((heading + 22.5) / 45) % 8];
     const pitch = Math.round(deg(plane.pitch));
+    const mach = (plane.speed / 343).toFixed(2);
+    const speedLabel = kmh >= 400 ? `${Math.round(kmh)} km/h M${mach}` : `${Math.round(kmh)} km/h`;
     const labels = [
-      `${Math.round(kmh)} km/h`,
+      speedLabel,
       `${pitch >= 0 ? "+" : ""}${pitch}°  ${Math.round(Math.abs(deg(plane.roll)))}°`,
       `AGL ${Math.round(aboveGround)} m`,
       `${String(Math.round(heading) % 360).padStart(3, "0")}° ${cardinal}`,
