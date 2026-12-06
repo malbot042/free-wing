@@ -16,6 +16,22 @@ function skyColor(rgb) {
   return new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
 }
 
+function celestialTexture(inner, outer) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, inner);
+  grad.addColorStop(0.35, inner);
+  grad.addColorStop(0.7, outer);
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function tinted(color, look) {
   const t = look.tint;
   if (!t) return color;
@@ -243,6 +259,19 @@ export class View3D {
     this.stars = new THREE.Points(starGeo, this.starMaterial);
     this.stars.frustumCulled = false;
     this.skyGroup.add(this.stars);
+
+    const sunMat = new THREE.SpriteMaterial({ map: celestialTexture('rgba(255,252,235,1)', 'rgba(255,220,120,0.25)'), transparent: true, fog: false, depthWrite: false, depthTest: false });
+    this.sunSprite = new THREE.Sprite(sunMat);
+    this.sunSprite.scale.set(2200, 2200, 1);
+    this.sunSprite.renderOrder = -5;
+    this.skyGroup.add(this.sunSprite);
+
+    const moonMat = new THREE.SpriteMaterial({ map: celestialTexture('rgba(245,248,255,1)', 'rgba(180,200,255,0.18)'), transparent: true, fog: false, depthWrite: false, depthTest: false });
+    this.moonSprite = new THREE.Sprite(moonMat);
+    this.moonSprite.scale.set(1400, 1400, 1);
+    this.moonSprite.renderOrder = -5;
+    this.skyGroup.add(this.moonSprite);
+
     this.scene.add(this.skyGroup);
   }
 
@@ -267,8 +296,8 @@ export class View3D {
     this.scene.add(this.decor);
 
     this.cloudMaterial = new THREE.PointsMaterial({
-      map: softTexture(), color: 0xffffff, size: 95, sizeAttenuation: true,
-      transparent: true, opacity: 0.5, depthWrite: false, fog: true,
+      map: softTexture(), color: 0xffffff, size: 120, sizeAttenuation: true,
+      transparent: true, opacity: 0.75, depthWrite: false, fog: false,
     });
     this.clouds = new THREE.Points(new THREE.BufferGeometry(), this.cloudMaterial);
     this.clouds.frustumCulled = false;
@@ -293,6 +322,8 @@ export class View3D {
     this.storeMeshes = [];
     this.navLights = [];
     this.rotorParts = [];
+    this.gearMeshes = [];
+    this.afterburnerMeshes = [];
 
     if (vehicleType === 'apache') {
       const body = col([88, 102, 78]);
@@ -424,10 +455,36 @@ export class View3D {
         intake.rotation.x = Math.PI / 2;
         intake.position.set(side * 2.55, 1.25, -0.55);
         g.add(intake);
-        const gear = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 2.0), mat(dark));
-        gear.position.set(side * 2.2, -1.15, -0.6);
-        g.add(gear);
+        const glowOuter = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.0, 10), new THREE.MeshBasicMaterial({ color: 0xff3a1a, transparent: true, opacity: 0.85 }));
+        glowOuter.rotation.x = -Math.PI / 2;
+        glowOuter.position.set(side * 2.55, 1.25, 4.9);
+        glowOuter.visible = false;
+        g.add(glowOuter);
+        const glowInner = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.4, 10), new THREE.MeshBasicMaterial({ color: 0x4ab0ff, transparent: true, opacity: 0.95 }));
+        glowInner.rotation.x = -Math.PI / 2;
+        glowInner.position.set(side * 2.55, 1.25, 4.5);
+        glowInner.visible = false;
+        g.add(glowInner);
+        this.afterburnerMeshes.push(glowOuter, glowInner);
+        const gearLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.2, 6), mat(dark));
+        gearLeg.position.set(side * 2.0, -1.0, -0.6);
+        g.add(gearLeg);
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.28, 10), mat(col([28, 28, 30])));
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(side * 2.0, -1.6, -0.6);
+        g.add(wheel);
+        this.gearMeshes.push(gearLeg, wheel);
       }
+      // Nose gear
+      const noseLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.1, 6), mat(dark));
+      noseLeg.position.set(0, -1.1, -3.8);
+      g.add(noseLeg);
+      const noseWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 10), mat(col([28, 28, 30])));
+      noseWheel.rotation.z = Math.PI / 2;
+      noseWheel.position.set(0, -1.65, -3.8);
+      g.add(noseWheel);
+      this.gearMeshes.push(noseLeg, noseWheel);
+
       const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), mat(glass));
       cockpit.position.set(0, 1.05, -3.3);
       cockpit.scale.set(1, 0.8, 1.9);
@@ -516,13 +573,23 @@ export class View3D {
     this.scene.fog = new THREE.Fog(haze.getHex(), look.fogStart, look.far);
 
     const tint = look.tint ? look.tint.map((v) => Math.min(255, 255 * v)) : null;
-    const sunColor = tint ? tint : [255, 248, 234];
+    const sunColor = tint ? tint : [255, 252, 235];
     this.sun.color.copy(skyColor(sunColor));
-    this.sun.intensity = look.night ? 0.28 : (look.rain ? 1.1 : 2.0);
+    this.sun.intensity = look.night ? 0.55 : (look.rain ? 1.1 : 2.3);
     this.hemi.color.copy(skyTop);
     this.hemi.groundColor.copy(haze);
-    this.hemi.intensity = look.night ? 0.45 : 1.15;
-    this.cloudMaterial.opacity = look.night ? 0.22 : (look.rain ? 0.5 : 0.42);
+    this.hemi.intensity = look.night ? 0.75 : (look.rain ? 0.9 : 1.35);
+    this.cloudMaterial.opacity = look.night ? 0.18 : (look.rain ? 0.55 : 0.75);
+
+    // Sun / moon
+    const sunDir = new THREE.Vector3(0.45, 1, 0.35).normalize();
+    this.sunSprite.position.copy(sunDir).multiplyScalar(22000);
+    this.sunSprite.visible = !look.night;
+    this.sunSprite.material.opacity = look.rain ? 0.25 : (look.weather === 'niebla' ? 0.15 : 0.95);
+    const moonDir = new THREE.Vector3(-0.35, 0.85, -0.45).normalize();
+    this.moonSprite.position.copy(moonDir).multiplyScalar(22000);
+    this.moonSprite.visible = !!look.night;
+    this.moonSprite.material.opacity = (look.rain || look.weather === 'niebla') ? 0.15 : 0.95;
 
     // Stars
     if (look.stars && look.stars.length) {
@@ -542,10 +609,11 @@ export class View3D {
   }
 
   buildRunwayMesh(world) {
+    const seen = new Set();
     while (this.runwayGroup.children.length) {
       const child = this.runwayGroup.children.pop();
-      child.geometry.dispose();
-      child.material.dispose();
+      if (child.geometry && !seen.has(child.geometry)) { seen.add(child.geometry); child.geometry.dispose(); }
+      if (child.material && !seen.has(child.material)) { seen.add(child.material); child.material.dispose(); }
     }
     const rw = world.runway;
     const asphalt = new THREE.MeshLambertMaterial({ color: 0x3b3d40 });
@@ -568,6 +636,62 @@ export class View3D {
         bar.rotation.x = -Math.PI / 2;
         bar.position.set(rw.x + k * 4.6, rw.y + 0.5, -(rw.z + end * (rw.length / 2 - 34)));
         this.runwayGroup.add(bar);
+      }
+    }
+
+    // Runway lights (edge + threshold)
+    const lightGeo = new THREE.SphereGeometry(0.45, 6, 5);
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xfff2b0 });
+    const greenMat = new THREE.MeshBasicMaterial({ color: 0x40ff70 });
+    const redMat = new THREE.MeshBasicMaterial({ color: 0xff5050 });
+    for (let k = 0; k <= 20; k++) {
+      const z = rw.z - rw.length / 2 + 20 + k * ((rw.length - 40) / 20);
+      for (const side of [-1, 1]) {
+        const m = new THREE.Mesh(lightGeo, edgeMat);
+        m.position.set(rw.x + side * (rw.width / 2 + 1.2), rw.y + 1.2, -z);
+        this.runwayGroup.add(m);
+      }
+    }
+    for (let k = -4; k <= 4; k++) {
+      const g = new THREE.Mesh(lightGeo, greenMat);
+      g.position.set(rw.x + k * 4.6, rw.y + 1.2, -(rw.z - rw.length / 2 + 8));
+      this.runwayGroup.add(g);
+      const r = new THREE.Mesh(lightGeo, redMat);
+      r.position.set(rw.x + k * 4.6, rw.y + 1.2, -(rw.z + rw.length / 2 - 8));
+      this.runwayGroup.add(r);
+    }
+
+    // Helipad
+    const hp = world.helipad;
+    if (hp) {
+      const padMat = new THREE.MeshLambertMaterial({ color: 0x4a4d52 });
+      const pad = new THREE.Mesh(new THREE.CircleGeometry(hp.radius, 24), padMat);
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(hp.x, hp.y + 0.35, -hp.z);
+      this.runwayGroup.add(pad);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(hp.radius - 1.2, hp.radius - 0.4, 28), lineMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(hp.x, hp.y + 0.5, -hp.z);
+      this.runwayGroup.add(ring);
+      // H mark
+      for (const side of [-1, 1]) {
+        const v = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 10), lineMat);
+        v.rotation.x = -Math.PI / 2;
+        v.position.set(hp.x + side * 2.2, hp.y + 0.52, -hp.z);
+        this.runwayGroup.add(v);
+      }
+      const hbar = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.2), lineMat);
+      hbar.rotation.x = -Math.PI / 2;
+      hbar.position.set(hp.x, hp.y + 0.52, -hp.z);
+      this.runwayGroup.add(hbar);
+      // Helipad lights
+      const hpLightGeo = new THREE.SphereGeometry(0.4, 6, 5);
+      const hpLightMat = new THREE.MeshBasicMaterial({ color: 0x7dff9a });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const m = new THREE.Mesh(hpLightGeo, hpLightMat);
+        m.position.set(hp.x + Math.cos(a) * (hp.radius - 0.6), hp.y + 1.0, -(hp.z + Math.sin(a) * (hp.radius - 0.6)));
+        this.runwayGroup.add(m);
       }
     }
     this.runwayGroup.visible = true;
@@ -628,8 +752,9 @@ export class View3D {
     const radius = Math.min(look.radius, 9);
     const oi = Math.floor(cam.x / size) - radius;
     const oj = Math.floor(cam.z / size) - radius;
-    if (oi === this.decorOrigin[0] && oj === this.decorOrigin[1] && radius === this.decorRadius) return;
+    if (oi === this.decorOrigin[0] && oj === this.decorOrigin[1] && radius === this.decorRadius && !game._decorDirty) return;
     this.decorOrigin = [oi, oj];
+    game._decorDirty = false;
     this.decorRadius = radius;
 
     const soup = new Soup();
@@ -653,6 +778,12 @@ export class View3D {
           if (budget <= 0) continue;
           budget--;
           if (obj.kind === 'tree') {
+            if (!obj.alive) {
+              // burned stump + scorch mark
+              soup.box(obj.x, obj.y, obj.z, 0.35, Math.max(0.3, obj.height * 0.08), 0.35, col([45, 35, 28]));
+              soup.cylinder(obj.x, obj.y + 0.02, obj.z, obj.radius * 0.9, 0.06, col([28, 24, 20]), 8);
+              continue;
+            }
             const c = col(tinted(obj.color, look));
             soup.box(obj.x, obj.y, obj.z, 0.4, obj.height * 0.22, 0.4, trunk);
             if (obj.pine) {
@@ -662,6 +793,14 @@ export class View3D {
               soup.cone(obj.x, obj.y + obj.height * 0.6, obj.z, obj.radius * 0.65, obj.height * 0.45, c, 7);
             }
           } else if (obj.kind === 'house') {
+            if (!obj.alive) {
+              // ruined house + scorch mark
+              const hx = (obj.alongX ? obj.halfLen : obj.halfWid) * 0.7;
+              const hz = (obj.alongX ? obj.halfWid : obj.halfLen) * 0.7;
+              soup.box(obj.x, obj.y, obj.z, hx, Math.max(0.5, obj.height * 0.18), hz, col(tinted([70,60,55], look)));
+              soup.box(obj.x, obj.y + 0.02, obj.z, hx * 1.3, 0.05, hz * 1.3, col([35, 30, 26]));
+              continue;
+            }
             const hx = obj.alongX ? obj.halfLen : obj.halfWid;
             const hz = obj.alongX ? obj.halfWid : obj.halfLen;
             soup.box(obj.x, obj.y, obj.z, hx, obj.height / 2, hz, col(tinted(obj.wallColor, look)));
@@ -674,6 +813,20 @@ export class View3D {
 
     this.decor.geometry.dispose();
     this.decor.geometry = soup.geometry();
+
+    if (cloudPositions.length === 0 && look.weather !== 'niebla') {
+      const rng = new RNG(77 + oi * 131 + oj * 53);
+      const count = look.weather === 'lluvia' ? 90 : 160;
+      for (let k = 0; k < count; k++) {
+        const cx = (oi + rng.uniform(0, n)) * size;
+        const cz = (oj + rng.uniform(0, n)) * size;
+        const cy = rng.uniform(700, 1500);
+        const puffs = rng.randint(8, 16);
+        for (let p = 0; p < puffs; p++) {
+          cloudPositions.push(cx + rng.uniform(-260, 260), cy + rng.uniform(-40, 40), -(cz + rng.uniform(-180, 180)));
+        }
+      }
+    }
 
     const cloudGeo = new THREE.BufferGeometry();
     cloudGeo.setAttribute('position', new THREE.Float32BufferAttribute(cloudPositions, 3));
@@ -692,8 +845,26 @@ export class View3D {
       };
       for (const entry of this.targetGroup.children) {
         const target = entry.userData.target;
-        entry.visible = target.alive || target.burn > 0;
-        if (!target.alive && target.burn > 0) darken(entry);
+        entry.visible = true;
+        if (target.alive && target.moveSpeed > 0) {
+          entry.position.set(target.x, target.y, -target.z);
+          entry.rotation.y = Math.PI / 2 - (target.aimYaw || 0);
+        }
+        if (!target.alive && !entry.userData.wrecked) {
+          entry.userData.wrecked = true;
+          darken(entry);
+          entry.scale.y = 0.25;
+          entry.rotation.x += 0.18;
+          entry.rotation.z += 0.10;
+          // burned mark / scorch on ground
+          const scorch = new THREE.Mesh(
+            new THREE.CircleGeometry(Math.max(2.5, (target.radius || 3) * 1.8), 14),
+            new THREE.MeshBasicMaterial({ color: 0x1a1714 })
+          );
+          scorch.rotation.x = -Math.PI / 2;
+          scorch.position.set(0, 0.06, 0);
+          entry.add(scorch);
+        }
       }
       return;
     }
@@ -899,6 +1070,9 @@ export class View3D {
 
     const stores = game.stores ? game.stores() : [];
     this.storeMeshes.forEach((mesh, k) => { mesh.visible = !!stores[k]; });
+    for (const gm of (this.gearMeshes || [])) gm.visible = !!p.gearDown;
+    const afterburner = (p.vehicleType !== 'apache') && p.throttle > 0.9 && p.fuel > 0;
+    for (const m of (this.afterburnerMeshes || [])) m.visible = afterburner;
 
     const night = this.look && this.look.night;
     for (const light of this.navLights) light.visible = Boolean(night);
@@ -1018,8 +1192,45 @@ export class View3D {
 
   render(game) {
     if (game.world !== this.world || game.world.look !== this.look) this.reset(game);
+    const menu = game.ui && game.ui.mode !== 'play';
+    if (menu) {
+      this.renderShowcase(game);
+      return;
+    }
+    if (this._showcase) {
+      this._showcase = false;
+      this.scene.background = null;
+      this.scene.fog = null;
+      this.camera.near = 0.5;
+      this.camera.far = 60000;
+      this.sky.visible = true;
+      if (this.look) this.applyLook(this.look);
+    }
+    this.skyGroup.visible = true;
+    this.sky.visible = true;
+    this.terrain.visible = true;
+    this.decor.visible = true;
+    this.clouds.visible = true;
+    this.runwayGroup.visible = true;
+    this.targetGroup.visible = true;
+    this.smoke.points.visible = true;
+    this.fire.points.visible = true;
     this.syncCamera(game.camera);
     this.skyGroup.position.copy(this.camera.position);
+
+    // Night vision / thermal visor
+    if (game.nightVision) {
+      this.sun.color.setRGB(0.35, 1.0, 0.45);
+      this.sun.intensity = 1.8;
+      this.hemi.color.setRGB(0.25, 0.9, 0.35);
+      this.hemi.groundColor.setRGB(0.1, 0.35, 0.15);
+      this.hemi.intensity = 1.4;
+      if (this.scene.fog) this.scene.fog.color.setRGB(0.05, 0.18, 0.08);
+      this.scene.background = null;
+    } else if (this._nightVisionApplied) {
+      if (this.look) this.applyLook(this.look);
+    }
+    this._nightVisionApplied = !!game.nightVision;
 
     const cam = game.camera;
     this.updateTerrain(game.world, this.look, cam);
@@ -1028,6 +1239,51 @@ export class View3D {
     this.syncPlane(game);
     this.syncProjectiles(game);
     this.syncParticles(game);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  renderShowcase(game) {
+    this._showcase = true;
+    const look = this.look;
+    const night = look && look.night;
+    const dusk = look && look.timeOfDay === 'atardecer';
+    this.scene.background = new THREE.Color(night ? 0x0b1326 : (dusk ? 0x7a5a6a : 0x6faee8));
+    this.scene.fog = null;
+    this.skyGroup.visible = true;
+    this.sky.visible = false;
+    this.stars.visible = false;
+    if (this.sunSprite) this.sunSprite.visible = !night;
+    if (this.moonSprite) this.moonSprite.visible = !!night;
+    this.terrain.visible = false;
+    this.decor.visible = false;
+    this.clouds.visible = false;
+    this.runwayGroup.visible = false;
+    this.targetGroup.visible = false;
+    this.smoke.points.visible = false;
+    this.fire.points.visible = false;
+    for (const m of this.projectilePool) m.visible = false;
+
+    const p = game.plane;
+    const vt = p.vehicleType || 'a10';
+    if (this.vehicleType !== vt) this.buildPlane(vt);
+    const t = performance.now() / 1000;
+    const yaw = t * 0.45;
+    const pitch = Math.sin(t * 0.7) * 0.08;
+    const roll = Math.sin(t * 0.5) * 0.12;
+    this.plane.position.set(0, vt === 'apache' ? 1.5 : 0.5, 0);
+    this.bodyQuaternion(this.plane.quaternion, yaw, pitch, roll);
+    this.plane.visible = true;
+
+    const dist = vt === 'apache' ? 28 : 34;
+    const camY = vt === 'apache' ? 8 : 6;
+    this.camera.position.set(Math.sin(t * 0.25) * dist, camY, Math.cos(t * 0.25) * dist);
+    this.camera.lookAt(0, 1.5, 0);
+    this.camera.fov = 42;
+    this.camera.aspect = C.WIDTH / C.HEIGHT;
+    this.camera.near = 0.5;
+    this.camera.far = 500;
+    this.camera.updateProjectionMatrix();
+    this.skyGroup.position.copy(this.camera.position);
     this.renderer.render(this.scene, this.camera);
   }
 

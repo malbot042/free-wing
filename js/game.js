@@ -17,6 +17,7 @@ class Game {
     this.cameraMode = "chase";
     this.watch = null; // projectile followed by the weapon camera
     this.watchHold = 0; // seconds to keep looking at where it exploded
+    this.nightVision = false;
     this.camera = new Camera();
     this.plane = new Plane();
     this.instruments = new Instruments();
@@ -81,9 +82,25 @@ class Game {
   restart(atStart = false) {
     const p = this.plane, world = this.world;
     const rw = world.runway;
-    const [x, z, yaw] = atStart ? [rw.x, rw.z - rw.length / 2, 0] : [p.x, p.z, p.yaw];
-    const altitude = Math.max(world.sc.startAltitude, world.height(x, z) + 150);
-    p.reset(x, z, yaw, altitude);
+    if (atStart) {
+      const hp = world.helipad;
+      if (p.vehicleType === 'apache' && hp) {
+        p.reset(hp.x, hp.z, 0, hp.y + C.GROUND_CLEARANCE);
+      } else {
+        p.reset(rw.x, rw.z - rw.length / 2 + 120, 0, rw.y + C.GROUND_CLEARANCE);
+      }
+      p.onGround = true;
+      p.speed = 0; p.throttle = 0; p.vy = 0;
+      p._hvx = 0; p._hvz = 0; p.speedCmd = 0;
+      p.gearDown = true;
+      p.parkingBrake = p.vehicleType !== 'apache';
+    } else {
+      const [x, z, yaw] = [p.x, p.z, p.yaw];
+      const altitude = Math.max(world.sc.startAltitude, world.height(x, z) + 150);
+      p.reset(x, z, yaw, altitude);
+      p.gearDown = p.vehicleType === 'apache';
+      p.parkingBrake = false;
+    }
     this.gun = new Gun();
     this.launcher = new Launcher();
     this.bombs = new Bombs();
@@ -128,7 +145,7 @@ class Game {
   // --- Input ---
 
   /** Process one key press (a KeyboardEvent.code). */
-  handleKey(code) {
+  handleKey(code, e) {
     if (this.state === OPTIONS) {
       if (!this.menu.handleKey(code)) this.state = this.menuReturn;
       return;
@@ -146,6 +163,11 @@ class Game {
       this.settings.helmetHud = colors[(i + 1) % colors.length];
       this.settings.save();
       this.say(`HUD casco: ${names[this.settings.helmetHud]}`);
+      return;
+    }
+    if (code === "KeyT") {
+      this.nightVision = !this.nightVision;
+      this.say(this.nightVision ? "Visor nocturno/térmico: activado" : "Visor nocturno/térmico: desactivado");
       return;
     }
     if (code === "KeyO" && (this.state === TITLE || this.state === PAUSED)) {
@@ -172,9 +194,17 @@ class Game {
         this.state = FLYING;
       }
     } else if (this.state === FLYING) {
-      if (code === "KeyP" || code === "Escape") {
+      if (code === "Escape") {
         this.state = PAUSED;
         this.sound.pause(true);
+      } else if (code === "KeyP") {
+        this.plane.parkingBrake = !this.plane.parkingBrake;
+        this.say(this.plane.parkingBrake ? "Freno de parking: activado" : "Freno de parking: desactivado");
+      } else if (code === "KeyG") {
+        if (this.plane.vehicleType !== 'apache') {
+          this.plane.gearDown = !this.plane.gearDown;
+          this.say(this.plane.gearDown ? "Tren de aterrizaje: desplegado" : "Tren de aterrizaje: replegado");
+        }
       } else if (code === "KeyM") this.fireSecondary();
       else if (code === "Space") {
         if (SECONDARY[this.secondary][0] !== "gun") this.fireSecondary();
@@ -189,9 +219,10 @@ class Game {
       else if (code === "KeyQ" || code === "KeyE") {
         if (this.plane.vehicleType !== 'apache' && this.plane.barrelRoll(code === "KeyQ" ? -1 : 1, true)) this.sound.play("wind", 0.5);
       } else if (code === "KeyX") {
-        this.secondary = (this.secondary + 1) % SECONDARY.length;
+        const dir = (e && e.shiftKey) ? -1 : 1;
+        this.secondary = (this.secondary + dir + SECONDARY.length) % SECONDARY.length;
         this.say(`Arma: ${SECONDARY[this.secondary][1]}`, 1.5);
-      } else if (code === "Tab") this.cycleLock();
+      } else if (code === "Tab") this.cycleLock(e && e.shiftKey ? -1 : 1);
     } else if (this.state === PAUSED) {
       if (code === "KeyP" || code === "Escape" || code === "Space") {
         this.state = FLYING;
@@ -205,6 +236,7 @@ class Game {
       if (code === "KeyR" && this.aircraft > 0) {
         this.restart(true); // the next aircraft takes off from the runway
         this.state = FLYING;
+        if (this.plane.vehicleType !== 'apache') this.sound.play('start', 0.8);
       } else if (code === "Escape" || (this.gameOver && (code === "Space" || code === "Enter"))) {
         this.saveRecords();
         this.loadScenario(this.scenarioIndex);
@@ -339,16 +371,24 @@ class Game {
 
   // --- Update ---
 
-  update(dt, roll = 0, pitch = 0, throttle = 0, fire = false, axial = 0) {
+  update(dt, roll = 0, pitch = 0, throttle = 0, fire = false, axial = 0, speedIn = 0) {
     if (this.state === PAUSED || (this.state === OPTIONS && this.menuReturn === PAUSED)) return;
     this.time += dt;
     this.messageTime = Math.max(0, this.messageTime - dt);
     if (this.state === TITLE || this.state === OPTIONS) {
-      // Autopilot: a slow, gentle left turn as a backdrop for the title
-      this.fly(dt, this.plane.roll > -0.3 ? -1 : 0, 0, 0);
+      // Demo backdrop: gentle autopilot orbiting the mission area
+      const t = this.world.targets.find((tg) => tg.alive);
+      let roll = this.plane.roll > -0.3 ? -1 : 0;
+      if (t) {
+        const [tx, , tz] = t.center;
+        const desired = Math.atan2(tx - this.plane.x, tz - this.plane.z);
+        const diff = mod(desired - this.plane.yaw + Math.PI, TAU) - Math.PI;
+        roll = clamp(diff * 0.8, -1, 1);
+      }
+      this.fly(dt, roll, 0, 0);
       this.plane.y = Math.max(this.plane.y, this.world.height(this.plane.x, this.plane.z) + 150);
     } else if (this.state === FLYING) {
-      this.fly(dt, roll, pitch, throttle, axial);
+      this.fly(dt, roll, pitch, throttle, axial, speedIn);
       if (this.nextMissionIn === null) this.missionTime += dt;
       else {
         this.nextMissionIn -= dt;
@@ -381,6 +421,60 @@ class Game {
       this.state === FLYING && this.defenses.missileWarning, this.burst, this.world.look.rain);
     this.shake *= Math.exp(-dt * 5);
     this.flash = Math.max(0, this.flash - dt * 2.5);
+
+    // Warnings (beep + reason shown on instruments)
+    this.warningReason = null;
+    if (this.state === FLYING && !this.plane.onGround) {
+      const agl = this.plane.y - (this.world.height(this.plane.x, this.plane.z) + C.GROUND_CLEARANCE);
+      const kmh = this.plane.speed * 3.6;
+      if (agl < 15 && kmh > 100) {
+        this.warningReason = "SUELO < 15m V>100";
+        this._lowAltTimer = (this._lowAltTimer || 0) - dt;
+        if (this._lowAltTimer <= 0) {
+          this.sound.play('warning', 0.7);
+          this._lowAltTimer = 0.18;
+        }
+      } else if (agl < 15 && kmh > 20) {
+        this.warningReason = "SUELO < 15m V>20";
+        this._lowAltTimer = (this._lowAltTimer || 0) - dt;
+        if (this._lowAltTimer <= 0) {
+          this.sound.play('warning', 0.6);
+          this._lowAltTimer = 0.35;
+        }
+      } else {
+        this._lowAltTimer = 0;
+      }
+
+      // Gear down warning at speed/altitude (not for helicopter: gear is fixed)
+      const gearWarn = this.plane.vehicleType !== 'apache' && this.plane.gearDown && kmh > 100 && agl > 20;
+      if (gearWarn) {
+        this.warningReason = "TREN ABAJO V>100";
+        this._gearWarnTimer = (this._gearWarnTimer || 0) - dt;
+        if (this._gearWarnTimer <= 0) {
+          this.sound.play('warning', 0.5);
+          this._gearWarnTimer = 0.6;
+        }
+      } else {
+        this._gearWarnTimer = 0;
+      }
+
+      // Obstacle ahead warning: same flight level, impact within 1 km
+      if (this.obstacleAhead()) {
+        this.warningReason = "OBSTACULO < 1KM";
+        this._obstacleWarnTimer = (this._obstacleWarnTimer || 0) - dt;
+        if (this._obstacleWarnTimer <= 0) {
+          this.sound.play('warning', 0.8);
+          this._obstacleWarnTimer = 0.3;
+        }
+      } else {
+        this._obstacleWarnTimer = 0;
+      }
+    } else {
+      this._lowAltTimer = 0;
+      this._gearWarnTimer = 0;
+      this._obstacleWarnTimer = 0;
+    }
+
     this.updateCamera(dt);
   }
 
@@ -460,11 +554,11 @@ class Game {
     }
   }
 
-  fly(dt, roll, pitch, throttle, axial = 0) {
+  fly(dt, roll, pitch, throttle, axial = 0, speedIn = 0) {
     const p = this.plane, world = this.world;
     const ground = world.height(p.x, p.z);
     const groundOk = world.kindAt(p.x, p.z) !== "water" && world.slope(p.x, p.z) < 0.15;
-    let event = p.update(dt, roll, pitch, throttle, ground, groundOk, axial);
+    let event = p.update(dt, roll, pitch, throttle, ground, groundOk, axial, speedIn);
     if (event !== "crash" && (this.hitsTerrain() || world.collides(p.x, p.y, p.z))) event = "crash";
     if (event === "crash") this.crash();
     else if (event === "landed") {
@@ -512,6 +606,8 @@ class Game {
 
   destroyed(target) {
     this.score += target.points;
+    this.shake = Math.max(this.shake, 0.8);
+    if (target.kind === 'house' || target.kind === 'tree') this._decorDirty = true;
     const size = Math.max(10, target.radius * 2.2 + target.height * 0.3);
     this.effects.explosion(...target.center, size);
     if (this.world.targetsLeft === 0 && this.nextMissionIn === null) {
@@ -562,11 +658,21 @@ class Game {
     }
   }
 
-  cycleLock() {
-    const targets = this.nearby.filter((t) => t.alive);
+  cycleLock(dir = 1) {
+    const p = this.plane;
+    const targets = this.nearby
+      .filter((t) => t.alive)
+      .map((t) => {
+        const [tx, ty, tz] = t.center;
+        return { t, d: Math.hypot(tx - p.x, ty - p.y, tz - p.z) };
+      })
+      .sort((a, b) => a.d - b.d)
+      .map((o) => o.t);
     if (!targets.length) return;
     const k = targets.indexOf(this.locked);
-    this.locked = targets[k >= 0 ? (k + 1) % targets.length : 0];
+    // Always start from closest when there is no current lock.
+    const next = k >= 0 ? (k + (dir < 0 ? -1 : 1) + targets.length) % targets.length : 0;
+    this.locked = targets[next];
     this.sound.play("lock", 0.45);
   }
 
@@ -575,11 +681,76 @@ class Game {
     return p.onGround && this.world.runway.contains(p.x, p.z);
   }
 
+  onHelipad() {
+    const p = this.plane;
+    const hp = this.world && this.world.helipad;
+    return !!(hp && p.onGround && hp.contains(p.x, p.z));
+  }
+
+  obstacleAhead() {
+    const p = this.plane;
+    if (this.state !== FLYING || p.onGround) return false;
+    const [vx, vy, vz] = p.velocity();
+    const speed = Math.hypot(vx, vy, vz);
+    if (speed < 5) return false;
+    const nx = vx / speed, ny = vy / speed, nz = vz / speed;
+    const margin = 28;
+    const lookDist = 1000;
+
+    const pathHits = (obj) => {
+      if (!obj || !obj.alive || obj.kind === 'cloud') return false;
+      const dx = obj.x - p.x;
+      const dz = obj.z - p.z;
+      const along = dx * nx + dz * nz;
+      if (along < 0 || along > lookDist) return false;
+      const cxp = p.x + nx * along;
+      const cyp = p.y + ny * along;
+      const czp = p.z + nz * along;
+      const lateral = Math.hypot(cxp - obj.x, czp - obj.z);
+      const radius = obj.radius || Math.max(obj.halfLen || 0, obj.halfWid || 0, 4);
+      if (lateral > radius + margin) return false;
+      const top = obj.y + (obj.height || 0) + (obj.roof || 0) + 10;
+      const bottom = obj.y - 5;
+      return cyp >= bottom && cyp <= top;
+    };
+
+    // Alive targets/buildings ahead at same flight level within 1 km.
+    for (const t of this.world.targetsNear(p.x, p.z, lookDist + 200)) {
+      if (pathHits(t)) return true;
+    }
+
+    // Scenery obstacles (houses/trees) ahead at same level.
+    for (const obj of this.world.sceneryNear(p.x, p.z, lookDist + 200)) {
+      if (pathHits(obj)) return true;
+    }
+
+    // Fallback dense sampling for any solid object directly on path.
+    const steps = 50; // 20m spacing
+    for (let i = 1; i <= steps; i++) {
+      const d = (lookDist * i) / steps;
+      const x = p.x + nx * d;
+      const y = p.y + ny * d;
+      const z = p.z + nz * d;
+      const gh = this.world.height(x, z);
+      if (y < gh + 2) continue; // terrain handled by groundWarning
+      const ti = Math.floor(x / C.TILE);
+      const tj = Math.floor(z / C.TILE);
+      for (let di = -1; di <= 1; di++) {
+        for (let dj = -1; dj <= 1; dj++) {
+          for (const obj of this.world.tile(ti + di, tj + dj).objects) {
+            if (obj.kind !== "cloud" && obj.alive !== false && obj.blocks && obj.blocks(x, y, z)) return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   groundWarning() {
     const p = this.plane;
     if (this.state !== FLYING || p.onGround) return false;
     const world = this.world;
-    const [vx, vy, vz] = p.forward();
+    const [vx, vy, vz] = p.velocity();
     const speed = Math.hypot(vx, vy, vz);
     if (speed < 10) return false;
     // Project current trajectory ahead and warn only on real terrain collision danger.
@@ -607,12 +778,13 @@ class Game {
     return false;
   }
 
-  /** Stopped on the runway: fill the tank and reload the cannon and missiles. */
+  /** Stopped on the runway/helipad: fill the tank and reload the cannon and missiles. */
   rearm() {
     const p = this.plane;
     const full = this.gun.rounds === C.GUN_ROUNDS && this.launcher.count === C.MISSILES && p.fuel >= 0.999
       && this.bombs.count === C.BOMBS && this.rockets.count === C.ROCKETS && p.health >= 100 && this.flares === C.FLARES;
-    if (this.onRunway() && p.speed < C.REARM_SPEED && !full) {
+    const onPad = this.onRunway() || (p.vehicleType === 'apache' && this.onHelipad());
+    if (onPad && p.parkingBrake && p.speed < C.REARM_SPEED && !full) {
       this.gun.rounds = C.GUN_ROUNDS;
       this.launcher.count = C.MISSILES;
       this.bombs.count = C.BOMBS;
@@ -646,8 +818,10 @@ class Game {
   /** Place the camera for the current mode, then add shake. */
   updateCamera(dt) {
     let mode = [FLYING, PAUSED, CRASHED].includes(this.state) ? this.cameraMode : "chase";
-    if (mode === "weapon" && !this.weaponCamera(dt)) mode = this.cameraMode = "chase";
-    if (mode === "target") {
+    if (this.lookAround) {
+      this.lookAroundCamera(this.lookAround);
+    } else if (mode === "weapon" && !this.weaponCamera(dt)) mode = this.cameraMode = "chase";
+    else if (mode === "target") {
       if (!this.viewTarget()) mode = this.cameraMode = "chase";
       else this.targetCamera();
     } else if (mode === "front") this.frontCamera();
@@ -662,6 +836,42 @@ class Game {
       cam.roll += uniform(-s, s) * 0.01;
     }
     cam.prepare();
+  }
+
+  /** Orbit camera around the plane for numpad look-around. */
+  lookAroundCamera(dir) {
+    const p = this.plane, cam = this.camera;
+    const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
+    const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
+    const cr = Math.cos(p.roll), sr = Math.sin(p.roll);
+    const fx = sy * cp, fy = sp, fz = cy * cp;
+    const r0x = cy, r0z = -sy;
+    const u0x = -sp * sy, u0y = cp, u0z = -sp * cy;
+    const rx = r0x * cr - u0x * sr, ry = -u0y * sr, rz = r0z * cr - u0z * sr;
+    const ux = r0x * sr + u0x * cr, uy = u0y * cr, uz = r0z * sr + u0z * cr;
+
+    const yawOff = dir.yaw;
+    const pitchOff = dir.pitch;
+    const dist = dir.dist || 55;
+    const cosy = Math.cos(yawOff), siny = Math.sin(yawOff);
+    const cosp = Math.cos(pitchOff), sinp = Math.sin(pitchOff);
+    // start from behind (-forward), rotate by yaw around up, then pitch
+    let dx = -fx * cosy + rx * siny;
+    let dy = -fy * cosy + ry * siny;
+    let dz = -fz * cosy + rz * siny;
+    dx = dx * cosp + ux * sinp;
+    dy = dy * cosp + uy * sinp;
+    dz = dz * cosp + uz * sinp;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    dx /= len; dy /= len; dz /= len;
+
+    cam.x = p.x + dx * dist;
+    cam.y = Math.max(this.world.height(p.x + dx * dist, p.z + dz * dist) + 3, p.y + dy * dist);
+    cam.z = p.z + dz * dist;
+    const tx = p.x - cam.x, ty = p.y - cam.y, tz = p.z - cam.z;
+    cam.yaw = Math.atan2(tx, tz);
+    cam.pitch = Math.asin(clamp(ty / (Math.hypot(tx, ty, tz) || 1), -1, 1));
+    cam.roll = 0;
   }
 
   /** Ride behind the watched projectile; linger on the blast, then give up. False when done. */
@@ -802,7 +1012,8 @@ function setFullscreen(on) {
 
 const GAME_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab", "KeyW", "KeyS",
   "KeyA", "KeyD", "KeyQ", "KeyE", "Enter", "Escape", "KeyM", "KeyX", "KeyF", "KeyV", "KeyH", "KeyI", "KeyN",
-  "KeyO", "KeyP", "KeyR", "KeyZ"]);
+  "KeyO", "KeyP", "KeyR", "KeyT", "KeyG", "KeyZ",
+  "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9"]);
 
 function run() {
   const canvas = document.getElementById("game");

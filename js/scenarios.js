@@ -114,8 +114,17 @@ class Scenario {
       const dx = alongX ? 14 : 0, dz = alongX ? 0 : 14;
       const out = [];
       for (let k = 0; k < count; k++) {
-        out.push(new Target("vehicle", x + dx * k, ground(x + dx * k, z + dz * k), z + dz * k, 4.0, 3.2,
-          rng.choice(VEHICLE_COLORS), alongX));
+        const vx = x + dx * k, vz = z + dz * k;
+        const v = new Target("vehicle", vx, ground(vx, vz), vz, 4.0, 3.2,
+          rng.choice(VEHICLE_COLORS), alongX);
+        const travel = 120 + rng.uniform(0, 80);
+        const ax = alongX ? 1 : 0, az = alongX ? 0 : 1;
+        v.route = [[vx - ax * travel, vz - az * travel], [vx + ax * travel, vz + az * travel]];
+        v.routeIndex = rng.random() < 0.5 ? 0 : 1;
+        v.moveSpeed = 7 + rng.uniform(0, 4); // m/s
+        const [tx0, tz0] = v.route[v.routeIndex];
+        v.aimYaw = Math.atan2(tx0 - vx, tz0 - vz);
+        out.push(v);
       }
       return out;
     }

@@ -138,19 +138,19 @@ export class Menus {
     const climb = SETTINGS.invertPitch ? '↓ / ↑' : '↑ / ↓';
     const apache = SETTINGS.vehicle === 'apache';
     const rows = apache ? [
-      [climb, 'CÍCLICO PITCH'], ['← →', 'CÍCLICO ROLL'],
+      [climb, 'CÍCLICO PITCH'], ['← →', 'ROLL / VIRA LIGERO'],
       ['W / S', 'COLECTIVO SUBIR / BAJAR'], ['ESPACIO', 'DISPARAR ARMA'],
-      ['X', 'CAMBIAR ARMA'], ['TAB', 'ELEGIR BLANCO'],
-      ['A / D', 'PEDALES YAW'], ['Q / E', 'PEDALES YAW'],
+      ['X / MAYÚS+X', 'ARMA SIG./ANT.'], ['TAB / MAYÚS+TAB', 'BLANCO SIG./ANT.'],
+      ['A / D', 'PEDALES YAW'], ['Q / E', 'ACELERAR / FRENAR'],
       ['V', 'CAMBIAR VISTA'], ['F', 'BENGALAS'],
-      ['H · I · N · Z', 'HUD CASCO · INSTR. · SONIDO · ZOOM RADAR'], ['P / ESC', 'PAUSA'],
+      ['H · I · N · T · Z', 'HUD · INSTR. · SONIDO · VISOR NV · ZOOM'], ['P / ESC', 'PARKING / PAUSA'],
     ] : [
       [climb, 'MORRO ARRIBA / ABAJO'], ['← →', 'GIRAR'],
       ['W / S', 'ACELERAR / FRENAR'], ['ESPACIO', 'DISPARAR ARMA'],
-      ['X', 'CAMBIAR ARMA'], ['TAB', 'ELEGIR BLANCO'],
+      ['X / MAYÚS+X', 'ARMA SIG./ANT.'], ['TAB / MAYÚS+TAB', 'BLANCO SIG./ANT.'],
       ['A / D', 'GIRA SOBRE EL EJE, SIN VIRAR'], ['Q / E', 'TONEL DE ESQUIVA'],
-      ['V', 'CAMBIAR VISTA'], ['F', 'BENGALAS'],
-      ['H · I · N · Z', 'HUD CASCO · INSTR. · SONIDO · ZOOM RADAR'], ['P / ESC', 'PAUSA'],
+      ['V / G', 'VISTA / TREN ATERRIZAJE'], ['F', 'BENGALAS'],
+      ['H · I · N · T · Z', 'HUD · INSTR. · SONIDO · VISOR NV · ZOOM'], ['P / ESC', 'PARKING / PAUSA'],
     ];
     this.box(30, y, UW - 60, 84);
     rows.forEach(([k, d], i) => {
@@ -225,7 +225,8 @@ export class Menus {
     this.keys.clear();
     this.mode = 'play';
     g.sound.pause(false);
-    g.sound.play('chime', 0.6);
+    if (SETTINGS.vehicle !== 'apache') g.sound.play('start', 0.8);
+    else g.sound.play('chime', 0.6);
   }
 
   resume() {
@@ -257,14 +258,26 @@ export class Menus {
   }
 
   keyMenu(k) {
-    if (k === 'ArrowUp' || k === 'KeyW') { this.menuSel = (this.menuSel + 2) % 3; this.game.sound.play('lock', 0.3); }
-    else if (k === 'ArrowDown' || k === 'KeyS') { this.menuSel = (this.menuSel + 1) % 3; this.game.sound.play('lock', 0.3); }
-    else if (k === 'Digit1') this.openSelect();
-    else if (k === 'Digit2') this.openOptions('menu');
-    else if (k === 'Digit3') { this.mode = 'controls'; this.game.sound.play('lock', 0.35); }
-    else if (k === 'Enter' || k === 'Space') {
-      if (this.menuSel === 0) this.openSelect();
-      else if (this.menuSel === 1) this.openOptions('menu');
+    const n = 4;
+    if (k === 'ArrowUp' || k === 'KeyW') { this.menuSel = (this.menuSel + n - 1) % n; this.game.sound.play('lock', 0.3); }
+    else if (k === 'ArrowDown' || k === 'KeyS') { this.menuSel = (this.menuSel + 1) % n; this.game.sound.play('lock', 0.3); }
+    else if ((k === 'ArrowLeft' || k === 'KeyA' || k === 'ArrowRight' || k === 'KeyD') && this.menuSel === 0) {
+      const dir = (k === 'ArrowRight' || k === 'KeyD') ? 1 : -1;
+      const i = VEHICLES.indexOf(SETTINGS.vehicle);
+      SETTINGS.vehicle = VEHICLES[mod(i + dir, VEHICLES.length)];
+      SETTINGS.save();
+      this.backdrop();
+      this.game.sound.play('lock', 0.3);
+    } else if (k === 'Enter' || k === 'Space') {
+      if (this.menuSel === 0) {
+        const i = VEHICLES.indexOf(SETTINGS.vehicle);
+        SETTINGS.vehicle = VEHICLES[mod(i + 1, VEHICLES.length)];
+        SETTINGS.save();
+        this.backdrop();
+        this.game.sound.play('lock', 0.3);
+      }
+      else if (this.menuSel === 1) this.openSelect();
+      else if (this.menuSel === 2) this.openOptions('menu');
       else { this.mode = 'controls'; this.game.sound.play('lock', 0.35); }
     }
   }
@@ -372,7 +385,7 @@ export class Menus {
 
   keyOptions(k) {
     const rows = this.optRows(), n = rows.length, name = rows[this.optSel][0];
-    if (k === 'Escape' || k === 'KeyP') {
+    if (k === 'Escape') {
       SETTINGS.save();
       this.mode = this.optFrom === 'pause' ? 'pause' : 'menu';
       this.game.sound.play('lock', 0.3);
@@ -390,7 +403,7 @@ export class Menus {
 
   keyPause(k) {
     const n = Menus.PAUSE.length;
-    if (k === 'Escape' || k === 'KeyP') { this.resume(); return; }
+    if (k === 'Escape') { this.resume(); return; }
     if (k === 'ArrowUp' || k === 'KeyW') { this.pauseSel = (this.pauseSel + n - 1) % n; this.game.sound.play('lock', 0.3); }
     else if (k === 'ArrowDown' || k === 'KeyS') { this.pauseSel = (this.pauseSel + 1) % n; this.game.sound.play('lock', 0.3); }
     else if (k === 'Enter' || k === 'Space') {
@@ -411,7 +424,8 @@ export class Menus {
       this.mode = 'play';
       this.keys.clear();
       g.sound.pause(false);
-      g.sound.play('chime', 0.5);
+      if (SETTINGS.vehicle !== 'apache') g.sound.play('start', 0.8);
+      else g.sound.play('chime', 0.5);
     } else if (k === 'Enter') {
       this.openSelect();
     } else if (k === 'Escape') {
@@ -445,18 +459,20 @@ export class Menus {
     this.text('SIMULADOR DE ATAQUE A TIERRA', UW / 2, 50, '#7fd0ff', 1.1, 'center');
     this.text('GAU-8 · MAVERICK · MK-82 · HYDRA', UW / 2, 62, '#8a9ab0', 1, 'center');
 
+    const veh = (VEHICLE_NAMES[SETTINGS.vehicle] || SETTINGS.vehicle).toUpperCase();
     const items = [
-      ['MISIÓN', 'ELIGE ESCENARIO, DIFICULTAD, HORA Y TIEMPO; DESPEGA DESDE LA PISTA'],
-      ['OPCIONES', 'VOLUMEN, MOTOR, SONIDO, MORRO, CRT, INSTRUMENTOS Y PANTALLA COMPLETA'],
-      ['CONTROLES', 'TECLAS DE VUELO, GIROS, TONELES, ARMAS Y REPOSTAJE'],
+      ['VEHÍCULO', veh, '←/→ O ENTER: CAMBIAR ENTRE A-10 Y APACHE'],
+      ['MISIÓN', 'INICIAR', 'ELIGE ESCENARIO, DIFICULTAD, HORA Y TIEMPO; DESPEGA DESDE LA PISTA'],
+      ['OPCIONES', '', 'VOLUMEN, MOTOR, SONIDO, TECLADO, CRT, INSTRUMENTOS Y PANTALLA COMPLETA'],
+      ['CONTROLES', '', 'VER TECLAS DE VUELO Y ARMAMENTO'],
     ];
-    items.forEach(([name, desc], i) => {
-      const y = 84 + i * 17, sel = i === this.menuSel;
-      this.box(UW / 2 - 110, y - 3, 220, 15, sel ? SEL : 'rgba(2,6,18,0.7)', sel ? '#ffd23a' : LINE);
-      this.text(`[${i + 1}] ${name}`, UW / 2 - 102, y + 1, sel ? '#ffd23a' : '#c8d0e0', 1.1);
-      if (sel) this.text(desc, UW / 2, 158, '#e8ecff', 1, 'center', '#000', UW - 20);
+    items.forEach(([name, value, desc], i) => {
+      const y = 92 + i * 18, sel = i === this.menuSel;
+      this.box(UW / 2 - 145, y - 3, 290, 15, sel ? SEL : 'rgba(2,6,18,0.7)', sel ? '#ffd23a' : LINE);
+      this.text(name, UW / 2 - 136, y + 1, sel ? '#ffd23a' : '#c8d0e0', 1.1);
+      if (value) this.text(value, UW / 2 + 136, y + 1, sel ? '#ffffff' : '#9aa8be', 1, 'right', '#000', 160);
+      if (sel) this.text(desc, UW / 2, 176, '#e8ecff', 1, 'center', '#000', UW - 20);
     });
-    this.controlsBox(176);
     this.text('FLECHAS: ELEGIR · ENTER: ACEPTAR', UW / 2, 262, '#5a6a80', 1, 'center');
   }
 
@@ -467,23 +483,23 @@ export class Menus {
     this.box(30, 144, UW - 60, 100);
     const apache = SETTINGS.vehicle === 'apache';
     const lines = apache ? [
-      'X ROTA EL ARMAMENTO: CAÑÓN, MAVERICK, BOMBAS Y COHETES.',
+      'X / MAYÚS+X ROTA EL ARMAMENTO: SIGUIENTE / ANTERIOR.',
       'ESPACIO DISPARA EL ARMA SELECCIONADA (CAÑÓN: MANTENER).',
       'W/S CONTROLAN EL COLECTIVO: SUBIR Y BAJAR.',
-      'FLECHAS: CÍCLICO PARA INCLINAR Y MOVER EL HELICÓPTERO.',
-      'A/D SON PEDALES DE YAW; Q/E TAMBIÉN GIRAN EL MORRO.',
-      'TAB FIJA BLANCO VISIBLE EN RADAR; F SUELTA BENGALAS.',
-      'V CAMBIA LA VISTA; H CICLA EL HUD DEL CASCO.',
-      'ATERRIZA SUAVE Y DETENTE PARA REPOSTAR, REARMAR Y REPARAR.',
+      'MORRO ABAJO: AVANZA. MORRO ARRIBA: RETROCEDE. ←→: ROLL Y VIRA LIGERO.',
+      'Q/E ACELERAN Y FRENAN; LA VELOCIDAD SE MANTIENE SOLA. A/D: YAW.',
+      'TAB / MAYÚS+TAB: BLANCO SIGUIENTE O ANTERIOR; F SUELTA BENGALAS.',
+      'V CAMBIA LA VISTA; H HUD CASCO; T VISOR NOCTURNO/TÉRMICO.',
+      'ATERRIZA SUAVE Y ACTIVA P (PARKING) PARA REPOSTAR, REARMAR Y REPARAR.',
     ] : [
-      'X ROTA EL ARMAMENTO: CAÑÓN, MAVERICK, BOMBAS Y COHETES.',
+      'X / MAYÚS+X ROTA EL ARMAMENTO: SIGUIENTE / ANTERIOR.',
       'ESPACIO DISPARA EL ARMA SELECCIONADA (CAÑÓN: MANTENER).',
       'GIRA CON LAS FLECHAS; MANTÉN ↑/↓ PARA EL LOOP COMPLETO.',
       'A/D GIRAN EL AVIÓN SOBRE SU EJE, SIN VIRAR (MANTENER).',
       'Q/E HACEN UN TONEL DE ESQUIVA SUAVE, CON DERIVA LATERAL.',
-      'TAB FIJA EL BLANCO VISIBLE EN EL RADAR; F SUELTA BENGALAS.',
-      'V CAMBIA LA VISTA; H CICLA EL HUD DEL CASCO: VERDE, ROJO, AMARILLO, BLANCO.',
-      'ATERRIZA EN LA PISTA Y DETENTE PARA REPOSTAR, REARMAR Y REPARAR.',
+      'TAB / MAYÚS+TAB: BLANCO SIG./ANT.; F BENGALAS; G TREN (DESPEGUE/ATERRIZAJE).',
+      'V CAMBIA LA VISTA; H HUD CASCO; T VISOR NOCTURNO/TÉRMICO.',
+      'ATERRIZA CON TREN (G) Y ACTIVA P (PARKING) PARA FRENAR Y REARMAR.',
     ];
     lines.forEach((line, i) => this.text(line, 36, 152 + i * 12, '#c8d0e0', 1, 'left', '#000', UW - 72));
     this.text('ESC O ENTER: VOLVER', UW / 2, 254, '#5a6a80', 1, 'center');

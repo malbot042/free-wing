@@ -75,8 +75,8 @@ class Instruments {
     const barGap = Math.max(12, Math.trunc(r * 0.55));
     const baseInfoW = Math.max(120, Math.trunc(r * 2.8));
     const baseMfdW = Math.max(150, Math.trunc(r * 4.0));
-    // [5 dials] [3 bars] [INFO] [TARGET MFD] [ILS MFD] (map removed; radar has zoom)
-    const baseWidth = 5 * 2 * r + 8 * this.gap + 3 * barW + 2 * barGap + baseInfoW + baseMfdW;
+    // [4 dials] [4 bars] [INFO] [RADAR] [TARGET MFD] [STATUS]
+    const baseWidth = 4 * 2 * r + 8 * this.gap + 4 * barW + 3 * barGap + baseInfoW + baseMfdW;
     const fullW = Math.max(baseWidth, w - 12);
     const extra = fullW - baseWidth;
     const infoW = baseInfoW + Math.floor(extra * 0.28);
@@ -87,18 +87,24 @@ class Instruments {
     const cy = this.rect.y + (this.gap >> 1) + r + 2;
     let x = this.rect.x + this.gap + r;
     this.mapRect = null;
-    this.centers = [0, 1, 2, 3, 4].map((k) => [x + k * (2 * r + this.gap), cy]);
-    const barX = this.centers[4][0] + r + this.gap;
+    this.centers = [0, 1, 2, 3].map((k) => [x + k * (2 * r + this.gap), cy]);
+    const barX = this.centers[3][0] + r + this.gap;
     const bar = (k) => ({ x: barX + k * (barW + barGap), y: cy - r + 4, w: barW, h: 2 * r - 8 });
     this.throttleRect = bar(0);
-    this.fuelRect = bar(1);
-    this.healthRect = bar(2);
+    this.rotorRect = bar(1);
+    this.fuelRect = bar(2);
+    this.healthRect = bar(3);
     const infoX = this.healthRect.x + this.healthRect.w + this.gap;
     this.infoRect = { x: infoX, y: cy - r + 2, w: infoW, h: 2 * r - 4 };
-    const mfdX = infoX + infoW + this.gap;
-    const halfW = Math.floor((mfdW - 4) / 2);
-    this.mfdRect = { x: mfdX, y: cy - r + 2, w: halfW, h: 2 * r - 4 };
-    this.ilsRect = { x: mfdX + halfW + 4, y: cy - r + 2, w: mfdW - halfW - 4, h: 2 * r - 4 };
+    const panelX = infoX + infoW + this.gap;
+    const panelH = 2 * r - 4;
+    const radarW = panelH; // square radar next to objectives
+    const remaining = mfdW - radarW - 8;
+    const halfW = Math.floor(remaining / 2);
+    this.radarRect = { x: panelX, y: cy - r + 2, w: radarW, h: panelH };
+    this.mfdRect = { x: panelX + radarW + 4, y: cy - r + 2, w: halfW, h: panelH };
+    this.statusRect = { x: panelX + radarW + 4 + halfW + 4, y: cy - r + 2, w: mfdW - radarW - 8 - halfW, h: panelH };
+    this.ilsRect = null;
     this.fontDial = pgFont(Math.max(11, Math.trunc(r * 0.27)));
     this.fontLabel = pgFont(Math.max(13, Math.trunc(r * 0.3)));
     this.fontMfd = pgFont(Math.max(10, Math.trunc(r * 0.22)));
@@ -198,7 +204,7 @@ class Instruments {
     const altitude = Math.max(0, plane.y - C.GROUND_CLEARANCE);
     const aboveGround = Math.max(0, plane.y - groundH - C.GROUND_CLEARANCE);
     const heading = plane.headingDeg;
-    const [speedC, attC, altC, hdgC, radarC] = this.centers;
+    const [speedC, attC, altC, hdgC] = this.centers;
 
     this.drawNeedleGauge(ctx, this.speedFace, speedC, [[speedAngle(kmh), 0.8, 3]]);
     this.drawAttitude(ctx, attC, deg(plane.pitch), deg(plane.roll));
@@ -210,8 +216,14 @@ class Instruments {
     const vy = Math.round(plane.vy);
     centeredText(ctx, this.fontDial, `${vy >= 0 ? "+" : ""}${vy} m/s`, vario, [altC[0], altC[1] + r * 0.42]);
     this.drawHeading(ctx, hdgC, heading);
-    this.drawRadarScope(ctx, radarC, plane, target, game);
-    this.drawBar(ctx, this.throttleRect, plane.throttle, plane.throttle > 0.9 ? I_AMBER : I_GREEN);
+    const isApache = plane.vehicleType === 'apache';
+    const motValue = isApache ? clamp(Math.abs(plane.speedCmd || 0) / ((C.APACHE && C.APACHE.MAX_SPEED) || 1), 0, 1) : plane.throttle;
+    const motColor = (!isApache && plane.throttle > 0.9) ? I_AMBER : I_GREEN;
+    this.drawBar(ctx, this.throttleRect, motValue, motColor);
+    // ROTOR (Apache collective / climb-descent). A-10 shows afterburner state.
+    const rotValue = isApache ? plane.throttle : (plane.throttle > 0.9 ? 1 : 0);
+    const rotColor = isApache ? "rgb(120,220,255)" : (plane.throttle > 0.9 ? "rgb(255,120,60)" : "rgb(55,70,75)");
+    this.drawBar(ctx, this.rotorRect, rotValue, rotColor);
     this.drawBar(ctx, this.fuelRect, plane.fuel, plane.fuel < C.FUEL_LOW ? I_RED : "rgb(90,170,230)");
     const damaged = plane.health < C.PLANE_DAMAGED;
     this.drawBar(ctx, this.healthRect, plane.health / 100, damaged ? I_RED : "rgb(200,200,205)");
@@ -223,20 +235,23 @@ class Instruments {
       `${pitch >= 0 ? "+" : ""}${pitch}°  ${Math.round(Math.abs(deg(plane.roll)))}°`,
       `${Math.round(altitude)} m  suelo ${Math.round(aboveGround)}`,
       `${String(Math.round(heading) % 360).padStart(3, "0")}° ${cardinal}`,
-      `RADAR Z ${(this.radarRange / 1000).toFixed(1)} km`,
     ];
     const y = this.rect.y + this.rect.h - (this.labelH >> 1) - 4;
     this.centers.forEach(([x], k) => centeredText(ctx, this.fontLabel, labels[k] || "", I_TICK, [x, y]));
     const warn = plane.speed < C.STALL_SPEED * 1.1 && !plane.onGround;
     const mid = (b) => b.x + b.w / 2;
     centeredText(ctx, this.fontDial, "MOT", warn ? I_RED : I_LABEL, [mid(this.throttleRect), y]);
+    const rotLabel = isApache ? "ROT" : "PC";
+    const rotLblColor = isApache ? "rgb(120,220,255)" : (plane.throttle > 0.9 ? I_AMBER : I_LABEL);
+    centeredText(ctx, this.fontDial, rotLabel, rotLblColor, [mid(this.rotorRect), y]);
     const combWarn = plane.fuel < C.FUEL_LOW && !plane.onGround;
     const combColor = combWarn ? (Math.trunc((game && game.time || 0) * 2) % 2 === 0 ? I_RED : I_AMBER) : I_LABEL;
     centeredText(ctx, this.fontDial, combWarn ? "COMB BAJO" : "COMB", combColor, [mid(this.fuelRect), y]);
     centeredText(ctx, this.fontDial, "INTEG", damaged ? I_RED : I_LABEL, [mid(this.healthRect), y]);
     this.drawInfo(ctx, plane, game);
+    this.drawRadarPanel(ctx, plane, target, game);
     this.drawMfd(ctx, plane, target, game);
-    this.drawIlsScreen(ctx, plane, game);
+    this.drawArmamentPanel(ctx, plane, game);
   }
 
   approachState(plane, game) {
@@ -254,8 +269,25 @@ class Instruments {
     return [glideErr, deg(Math.atan2(off, ahead)), along];
   }
 
-  drawRadarScope(ctx, center, plane, locked, game) {
-    const r = this.r - 2;
+  drawRadarPanel(ctx, plane, target, game) {
+    const m = this.radarRect;
+    if (!m) return;
+    roundRectPath(ctx, m.x, m.y, m.w, m.h, 6);
+    ctx.fillStyle = "rgb(8,14,10)";
+    ctx.fill();
+    roundRectPath(ctx, m.x + 1, m.y + 1, m.w - 2, m.h - 2, 5);
+    ctx.strokeStyle = "rgb(55,70,60)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const cx = m.x + m.w / 2;
+    const cy = m.y + m.h / 2 + 2;
+    const r = Math.floor(Math.min(m.w, m.h) / 2) - 10;
+    centeredText(ctx, this.fontDial, `RADAR Z ${(this.radarRange / 1000).toFixed(1)} km`, "rgb(120,255,150)", [cx, m.y + 10]);
+    this.drawRadarScope(ctx, [cx, cy], plane, target, game, r);
+  }
+
+  drawRadarScope(ctx, center, plane, locked, game, radius = null) {
+    const r = radius != null ? radius : (this.r - 2);
     const [cx, cy] = center;
     fillCircle(ctx, "rgba(8,28,16,0.92)", center, r);
     for (const k of [1, 2]) ringCircle(ctx, "rgb(50,120,70)", center, Math.trunc((r * k) / 3), 1);
@@ -330,53 +362,7 @@ class Instruments {
   }
 
   drawWeaponRow(ctx, game, cx, y, m) {
-    const kinds = [
-      ['gun', 'CAÑ', game.gun.rounds],
-      ['maverick', 'MAV', game.launcher.count],
-      ['bomb', 'BOMB', game.bombs.count],
-      ['rocket', 'RKT', game.rockets.salvos],
-    ];
-    const selKind = SECONDARY[game.secondary][0];
-    const n = kinds.length;
-    const pad = 6, gap = 4;
-    const w = Math.min(34, Math.trunc((m.w - pad * 2 - gap * (n - 1)) / n));
-    const h = 16;
-    const totalW = n * w + (n - 1) * gap;
-    let x0 = cx - totalW / 2;
-    const top = y - h / 2;
-    for (let i = 0; i < n; i++) {
-      const [kind, label, ammo] = kinds[i];
-      const sel = kind === selKind;
-      const x = x0 + i * (w + gap);
-      ctx.save();
-      ctx.fillStyle = sel ? 'rgba(110,255,130,0.18)' : 'rgba(30,40,35,0.55)';
-      ctx.strokeStyle = sel ? 'rgb(110,255,130)' : 'rgb(55,70,60)';
-      ctx.lineWidth = sel ? 1.5 : 1;
-      roundRectPath(ctx, x, top, w, h, 3);
-      ctx.fill();
-      ctx.stroke();
-      // icon
-      const ic = sel ? 'rgb(110,255,130)' : 'rgb(120,140,125)';
-      const ix = x + w / 2, iy = top + 5;
-      ctx.strokeStyle = ic; ctx.fillStyle = ic; ctx.lineWidth = 1.2;
-      if (kind === 'gun') {
-        for (let b = -2; b <= 2; b++) { ctx.fillRect(ix - 6 + b * 3, iy - 1, 1.5, 3.5); }
-      } else if (kind === 'maverick') {
-        ctx.beginPath(); ctx.moveTo(ix, iy - 3); ctx.lineTo(ix + 3, iy + 2); ctx.lineTo(ix - 3, iy + 2); ctx.closePath(); ctx.fill();
-        ctx.fillRect(ix - 1, iy + 2, 2, 2);
-      } else if (kind === 'bomb') {
-        ctx.beginPath(); ctx.ellipse(ix, iy + 1, 3, 4, 0, 0, TAU); ctx.fill();
-      } else if (kind === 'rocket') {
-        ctx.fillRect(ix - 1.5, iy - 3, 3, 6);
-        ctx.beginPath(); ctx.moveTo(ix, iy - 5); ctx.lineTo(ix + 2.5, iy - 2); ctx.lineTo(ix - 2.5, iy - 2); ctx.closePath(); ctx.fill();
-      }
-      // ammo label
-      ctx.fillStyle = sel ? 'rgb(110,255,130)' : 'rgb(140,160,145)';
-      ctx.font = '6px monospace';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(ammo), ix, top + 12);
-      ctx.restore();
-    }
+    // legacy (kept unused) - weapon selector moved to armament panel
   }
 
   drawInfo(ctx, plane, game) {
@@ -395,10 +381,11 @@ class Instruments {
     const fuelLow = plane.fuel > 0 && plane.fuel < C.FUEL_LOW && !plane.onGround;
     const fuelOut = plane.fuel <= 0 && !plane.onGround;
     const missileWarn = game.defenses && game.defenses.missileWarning;
-    const hdr = warnGround ? "⚠ SUELO" : missileWarn ? "⚠ MISIL" : "MISIÓN";
-    const hdrColor = warnGround || missileWarn ? I_RED : green;
+    const hdr = warnGround || missileWarn || game.warningReason ? "⚠ ALERTA" : "MISIÓN";
+    const hdrColor = warnGround || missileWarn || game.warningReason ? I_RED : green;
     centeredText(ctx, this.fontMfd, hdr, hdrColor, [cx, m.y + 10]);
     drawLine(ctx, dim, [m.x + 6, m.y + 17], [m.x + m.w - 6, m.y + 17], 1);
+
     const world = game.world;
     const total = world.targets.length;
     const done = total - world.targetsLeft;
@@ -407,41 +394,258 @@ class Instruments {
     const rwDist = rw.distance(plane.x, plane.z);
     const rwBrg = mod(deg(Math.atan2(rw.x - plane.x, rw.z - plane.z)) - plane.headingDeg + 540, 360) - 180;
     const rwBrgTxt = `${rwBrg >= 0 ? 'D' : 'I'}${Math.abs(Math.round(rwBrg))}°`;
-    const rwDir = 'N-S'; // runway aligned along Z axis
-    const rwLine = rwDist > 0
-      ? `PISTA ${rwDir} ${(rwDist / 1000).toFixed(1)}KM BRG ${rwBrgTxt}`
-      : `SOBRE PISTA ${rwDir}`;
+    const rwLine = rwDist > 0 ? `PISTA ${(rwDist / 1000).toFixed(1)}KM ${rwBrgTxt}` : `SOBRE PISTA`;
 
-    // Status/warning line (all varied info goes in bottom panel)
-    let status = [dim, rwLine];
-    if (warnGround) status = [I_RED, Math.trunc(game.time * 8) % 2 === 0 ? 'PULL UP - SUELO' : 'TIRA ARRIBA'];
-    else if (game.defenses && game.defenses.missileWarning) status = [I_RED, Math.trunc(game.time * 6) % 2 === 0 ? '¡MISIL! F:BENGALAS' : `BENGALAS ${game.flares}`];
-    else if (plane.stalled && !plane.onGround) status = [I_RED, '¡PÉRDIDA! BAJA MORRO'];
-    else if (fuelOut) status = [I_RED, Math.trunc(game.time * 4) % 2 === 0 ? 'SIN COMBUSTIBLE' : 'PLANEA A PISTA'];
-    else if (fuelLow) status = [amber, Math.trunc(game.time * 2) % 2 === 0 ? 'COMBUSTIBLE BAJO' : 'VUELVE A PISTA'];
-    else if (game.onRunway && game.onRunway()) status = [amber, 'EN PISTA: S FRENA/REARMA'];
-    else if (plane.onGround) status = [amber, 'EN TIERRA: VE A PISTA'];
-    else if (game.messageTime > 0 && game.message) status = [amber, game.message.toUpperCase().slice(0, 28)];
-    else if (game.locked) status = [amber, `BLANCO: ${game.locked.name}`];
+    // All warnings/alerts go here (mission/info panel)
+    let alert = null;
+    if (game.warningReason) alert = [I_RED, game.warningReason];
+    else if (warnGround) alert = [I_RED, Math.trunc(game.time * 8) % 2 === 0 ? 'PULL UP - SUELO' : 'TIRA ARRIBA'];
+    else if (missileWarn) alert = [I_RED, Math.trunc(game.time * 6) % 2 === 0 ? '¡MISIL! F:BENGALAS' : `BENGALAS ${game.flares}`];
+    else if (plane.stalled && !plane.onGround) alert = [I_RED, '¡PÉRDIDA! BAJA MORRO'];
+    else if (fuelOut) alert = [I_RED, Math.trunc(game.time * 4) % 2 === 0 ? 'SIN COMBUSTIBLE' : 'PLANEA A PISTA'];
+    else if (fuelLow) alert = [amber, Math.trunc(game.time * 2) % 2 === 0 ? 'COMBUSTIBLE BAJO' : 'VUELVE A PISTA'];
+    else if (game.onRunway && game.onRunway()) alert = [amber, 'EN PISTA P:REARMAR'];
+    else if (plane.onGround) alert = [amber, 'EN TIERRA: VE A PISTA'];
+    else if (game.messageTime > 0 && game.message) alert = [amber, game.message.toUpperCase().slice(0, 28)];
 
     const lines = [
-      [white, `M${world.mission} OBJ ${done}/${total} ${time}`],
-      [white, `PTS ${game.score} AV ${game.aircraft}`],
-      null, // weapon row drawn graphically
+      [white, `M${world.mission} OBJ ${done}/${total}  ${time}`],
+      [white, `PTS ${game.score}  AV ${game.aircraft}`],
       [dim, rwLine],
-      status,
+      alert || (game.locked ? [amber, `BLANCO: ${game.locked.name}`] : [dim, `OBJ REST ${world.targetsLeft}/${total}`]),
     ];
-    // Avoid duplicating runway line in status slot
-    if (status[1] === rwLine) {
-      if (game.locked) lines[4] = [amber, `BLANCO: ${game.locked.name}`];
-      else lines[4] = [dim, `OBJ REST ${world.targetsLeft}/${total}`];
-    }
-    const lh = Math.max(10, Math.trunc((m.h - 24) / 5));
-    lines.slice(0, 5).forEach((l, i) => {
-      const ly = m.y + 24 + i * lh;
-      if (!l) { this.drawWeaponRow(ctx, game, cx, ly, m); return; }
+    const lh = Math.max(11, Math.trunc((m.h - 24) / 4));
+    lines.slice(0, 4).forEach((l, i) => {
+      const ly = m.y + 26 + i * lh;
       centeredText(ctx, this.fontMfd, l[1], l[0], [cx, ly]);
     });
+  }
+
+  drawArmamentPanel(ctx, plane, game) {
+    const m = this.statusRect; // reuse panel slot
+    if (!m || !game) return;
+    roundRectPath(ctx, m.x, m.y, m.w, m.h, 6);
+    ctx.fillStyle = "rgb(8,14,10)";
+    ctx.fill();
+    roundRectPath(ctx, m.x + 1, m.y + 1, m.w - 2, m.h - 2, 5);
+    ctx.strokeStyle = "rgb(55,70,60)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const green = "rgb(110,255,130)", dim = "rgb(55,110,65)", amber = "rgb(255,190,70)";
+    const cx = m.x + m.w / 2;
+    centeredText(ctx, this.fontMfd, "ARMAMENTO", green, [cx, m.y + 10]);
+    drawLine(ctx, dim, [m.x + 6, m.y + 17], [m.x + m.w - 6, m.y + 17], 1);
+
+    const kinds = [
+      ['gun', 'CAÑON', game.gun.rounds],
+      ['maverick', 'MAVERICK', game.launcher.count],
+      ['bomb', 'BOMBA', game.bombs.count],
+      ['rocket', 'COHETE', game.rockets.count],
+    ];
+    const selKind = SECONDARY[game.secondary][0];
+    const selIdx = Math.max(0, kinds.findIndex(k => k[0] === selKind));
+    const sel = kinds[selIdx];
+
+    // Selected weapon big
+    centeredText(ctx, this.fontLabel, sel[1], green, [cx, m.y + 32]);
+    ctx.save();
+    ctx.fillStyle = green;
+    ctx.font = `bold ${Math.max(20, Math.trunc(this.r * 0.5))}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(sel[2]), cx, m.y + 54);
+    ctx.restore();
+    centeredText(ctx, this.fontDial, "MUNICION", dim, [cx, m.y + 68]);
+
+    // Weapon selector row (moved here)
+    const n = kinds.length;
+    const pad = 6, gap = 4;
+    const w = Math.min(42, Math.trunc((m.w - pad * 2 - gap * (n - 1)) / n));
+    const h = 24;
+    const totalW = n * w + (n - 1) * gap;
+    let x0 = cx - totalW / 2;
+    const top = m.y + 76;
+    for (let i = 0; i < n; i++) {
+      const [kind, label, ammo] = kinds[i];
+      const selected = kind === selKind;
+      const x = x0 + i * (w + gap);
+      ctx.save();
+      ctx.fillStyle = selected ? 'rgba(110,255,130,0.18)' : 'rgba(30,40,35,0.55)';
+      ctx.strokeStyle = selected ? 'rgb(110,255,130)' : 'rgb(55,70,60)';
+      ctx.lineWidth = selected ? 1.8 : 1;
+      roundRectPath(ctx, x, top, w, h, 3);
+      ctx.fill();
+      ctx.stroke();
+      const ic = selected ? 'rgb(110,255,130)' : 'rgb(120,140,125)';
+      const ix = x + w / 2, iy = top + 7;
+      ctx.strokeStyle = ic; ctx.fillStyle = ic; ctx.lineWidth = 1.2;
+      if (kind === 'gun') { for (let b = -2; b <= 2; b++) { ctx.fillRect(ix - 6 + b * 3, iy - 1, 1.5, 4); } }
+      else if (kind === 'maverick') { ctx.beginPath(); ctx.moveTo(ix, iy - 4); ctx.lineTo(ix + 3, iy + 2); ctx.lineTo(ix - 3, iy + 2); ctx.closePath(); ctx.fill(); ctx.fillRect(ix - 1, iy + 2, 2, 2); }
+      else if (kind === 'bomb') { ctx.beginPath(); ctx.ellipse(ix, iy + 1, 3, 4, 0, 0, TAU); ctx.fill(); }
+      else if (kind === 'rocket') { ctx.fillRect(ix - 1.5, iy - 3, 3, 6); ctx.beginPath(); ctx.moveTo(ix, iy - 5); ctx.lineTo(ix + 2.5, iy - 2); ctx.lineTo(ix - 2.5, iy - 2); ctx.closePath(); ctx.fill(); }
+      ctx.fillStyle = selected ? 'rgb(110,255,130)' : 'rgb(140,160,145)';
+      ctx.font = '9px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(ammo), ix, top + 18);
+      ctx.restore();
+    }
+
+    // Small status line (gear/flares) - not warnings
+    const gear = plane.gearDown ? 'TREN DOWN' : 'TREN UP';
+    centeredText(ctx, this.fontDial, `${gear}  BENGALAS:${game.flares}`, plane.gearDown ? dim : amber, [cx, m.y + m.h - 8]);
+  }
+
+  drawAircraftStatus(ctx, plane, game, m) {
+    const cx = m.x + m.w / 2;
+    const cy = m.y + Math.floor(m.h * 0.56);
+    const green = "rgb(110,255,130)", dim = "rgb(55,110,65)", amber = "rgb(255,190,70)", red = "rgb(255,80,70)";
+    const damaged = plane.health < C.PLANE_DAMAGED;
+    const bodyCol = damaged ? amber : "rgb(150,210,160)";
+    const sel = game ? (SECONDARY[game.secondary] && SECONDARY[game.secondary][0]) : null;
+    ctx.save();
+    const apache = plane.vehicleType === 'apache';
+    const S = 1.25; // scale
+    const hl = (kind) => sel === kind ? "rgb(120,255,140)" : dim;
+    const hlFill = (kind) => sel === kind ? "rgba(120,255,140,0.25)" : "rgba(40,60,45,0.2)";
+
+    if (apache) {
+      // fuselage
+      ctx.strokeStyle = bodyCol; ctx.lineWidth = 1.4;
+      ctx.strokeRect(cx - 5*S, cy - 12*S, 10*S, 22*S);
+      // cockpit
+      ctx.strokeRect(cx - 3*S, cy - 9*S, 6*S, 5*S);
+      // rotor
+      ctx.beginPath(); ctx.moveTo(cx - 20*S, cy - 7*S); ctx.lineTo(cx + 20*S, cy - 7*S); ctx.stroke();
+      // tail boom
+      ctx.beginPath(); ctx.moveTo(cx, cy + 10*S); ctx.lineTo(cx, cy + 20*S); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - 5*S, cy + 20*S); ctx.lineTo(cx + 5*S, cy + 20*S); ctx.stroke();
+      // stub wings
+      ctx.beginPath(); ctx.moveTo(cx - 14*S, cy + 1*S); ctx.lineTo(cx + 14*S, cy + 1*S); ctx.stroke();
+
+      // weapon stations
+      const stations = [
+        {x: cx - 14*S, y: cy + 4*S, kind: 'rocket'},
+        {x: cx - 9*S,  y: cy + 4*S, kind: 'maverick'},
+        {x: cx + 9*S,  y: cy + 4*S, kind: 'bomb'},
+        {x: cx + 14*S, y: cy + 4*S, kind: 'rocket'},
+      ];
+      for (const st of stations) {
+        ctx.strokeStyle = hl(st.kind); ctx.fillStyle = hlFill(st.kind); ctx.lineWidth = sel === st.kind ? 1.8 : 1;
+        ctx.fillRect(st.x - 2.5*S, st.y - 2*S, 5*S, 5*S);
+        ctx.strokeRect(st.x - 2.5*S, st.y - 2*S, 5*S, 5*S);
+      }
+      // gun nose
+      ctx.strokeStyle = hl('gun'); ctx.fillStyle = hlFill('gun'); ctx.lineWidth = sel === 'gun' ? 1.8 : 1;
+      ctx.fillRect(cx - 2*S, cy - 17*S, 4*S, 5*S);
+      ctx.strokeRect(cx - 2*S, cy - 17*S, 4*S, 5*S);
+
+      // gear/skids
+      const gearCol = plane.gearDown ? green : amber;
+      ctx.strokeStyle = gearCol; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(cx - 8*S, cy + 2*S); ctx.lineTo(cx - 8*S, cy + 12*S); ctx.moveTo(cx + 8*S, cy + 2*S); ctx.lineTo(cx + 8*S, cy + 12*S); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - 10*S, cy + 12*S); ctx.lineTo(cx - 6*S, cy + 12*S); ctx.moveTo(cx + 6*S, cy + 12*S); ctx.lineTo(cx + 10*S, cy + 12*S); ctx.stroke();
+
+      if (plane.throttle > 0.8 && !plane.onGround) {
+        ctx.fillStyle = "rgb(255,140,40)";
+        ctx.fillRect(cx - 3*S, cy + 10*S, 2*S, 3*S); ctx.fillRect(cx + 1*S, cy + 10*S, 2*S, 3*S);
+      }
+    } else {
+      // A-10 schematic (bigger)
+      ctx.strokeStyle = bodyCol; ctx.lineWidth = 1.4;
+      // fuselage
+      ctx.beginPath(); ctx.moveTo(cx, cy - 20*S); ctx.lineTo(cx + 4*S, cy - 12*S); ctx.lineTo(cx + 4*S, cy + 10*S); ctx.lineTo(cx - 4*S, cy + 10*S); ctx.lineTo(cx - 4*S, cy - 12*S); ctx.closePath(); ctx.stroke();
+      // wings
+      ctx.beginPath(); ctx.moveTo(cx - 22*S, cy - 2*S); ctx.lineTo(cx + 22*S, cy - 2*S); ctx.lineTo(cx + 22*S, cy + 3*S); ctx.lineTo(cx - 22*S, cy + 3*S); ctx.closePath(); ctx.stroke();
+      // tailplane
+      ctx.beginPath(); ctx.moveTo(cx - 9*S, cy + 10*S); ctx.lineTo(cx + 9*S, cy + 10*S); ctx.lineTo(cx + 8*S, cy + 14*S); ctx.lineTo(cx - 8*S, cy + 14*S); ctx.closePath(); ctx.stroke();
+      // vertical tails
+      ctx.strokeRect(cx - 7*S, cy + 6*S, 1.5*S, 5*S); ctx.strokeRect(cx + 5.5*S, cy + 6*S, 1.5*S, 5*S);
+      // engines
+      ctx.strokeRect(cx - 9*S, cy + 0*S, 5*S, 9*S); ctx.strokeRect(cx + 4*S, cy + 0*S, 5*S, 9*S);
+
+      // weapon stations on wings/fuselage
+      const stations = [
+        {x: cx - 18*S, y: cy + 4*S, kind: 'rocket', label: 'R'},
+        {x: cx - 12*S, y: cy + 4*S, kind: 'bomb',   label: 'B'},
+        {x: cx - 7*S,  y: cy + 4*S, kind: 'maverick',label: 'M'},
+        {x: cx + 7*S,  y: cy + 4*S, kind: 'maverick',label: 'M'},
+        {x: cx + 12*S, y: cy + 4*S, kind: 'bomb',   label: 'B'},
+        {x: cx + 18*S, y: cy + 4*S, kind: 'rocket', label: 'R'},
+      ];
+      for (const st of stations) {
+        const active = sel === st.kind;
+        ctx.strokeStyle = hl(st.kind); ctx.fillStyle = hlFill(st.kind); ctx.lineWidth = active ? 1.8 : 1;
+        ctx.fillRect(st.x - 2.8*S, st.y - 2.5*S, 5.6*S, 6*S);
+        ctx.strokeRect(st.x - 2.8*S, st.y - 2.5*S, 5.6*S, 6*S);
+        if (active) {
+          // pylon glow
+          ctx.strokeStyle = "rgb(120,255,140)";
+          ctx.beginPath(); ctx.moveTo(st.x, cy + 3*S); ctx.lineTo(st.x, st.y - 2.5*S); ctx.stroke();
+        }
+        ctx.fillStyle = active ? "rgb(120,255,140)" : "rgb(70,100,75)";
+        ctx.font = `${Math.max(6, Math.floor(6*S))}px monospace`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(st.label, st.x, st.y + 0.5*S);
+      }
+      // gun (GAU-8) nose
+      const gunActive = sel === 'gun';
+      ctx.strokeStyle = hl('gun'); ctx.fillStyle = hlFill('gun'); ctx.lineWidth = gunActive ? 1.8 : 1;
+      ctx.fillRect(cx - 2.2*S, cy - 22*S, 4.4*S, 6*S); ctx.strokeRect(cx - 2.2*S, cy - 22*S, 4.4*S, 6*S);
+      if (gunActive) {
+        ctx.fillStyle = "rgb(120,255,140)";
+        ctx.fillRect(cx - 1*S, cy - 24*S, 2*S, 2*S);
+      }
+      ctx.fillStyle = gunActive ? "rgb(120,255,140)" : "rgb(70,100,75)";
+      ctx.font = `${Math.max(6, Math.floor(6*S))}px monospace`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('G', cx, cy - 19*S);
+
+      // landing gear
+      const gearCol = plane.gearDown ? green : amber;
+      ctx.strokeStyle = gearCol; ctx.lineWidth = 1.8;
+      if (plane.gearDown) {
+        // nose
+        ctx.beginPath(); ctx.moveTo(cx, cy - 10*S); ctx.lineTo(cx, cy - 5*S); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy - 3.8*S, 1.8*S, 0, TAU); ctx.stroke();
+        // mains
+        for (const side of [-1, 1]) {
+          ctx.beginPath(); ctx.moveTo(cx + side*7*S, cy + 3*S); ctx.lineTo(cx + side*7*S, cy + 9*S); ctx.stroke();
+          ctx.beginPath(); ctx.arc(cx + side*7*S, cy + 10.5*S, 1.8*S, 0, TAU); ctx.stroke();
+        }
+      } else {
+        // retracted indicators
+        ctx.setLineDash([2,2]);
+        ctx.beginPath(); ctx.arc(cx, cy - 3.8*S, 1.8*S, 0, TAU); ctx.stroke();
+        for (const side of [-1, 1]) ctx.beginPath(), ctx.arc(cx + side*7*S, cy + 10.5*S, 1.8*S, 0, TAU), ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // afterburner / engine glow
+      if (plane.throttle > 0.9 && plane.fuel > 0 && !plane.onGround) {
+        ctx.fillStyle = "rgba(255,70,30,0.9)";
+        ctx.fillRect(cx - 8*S, cy + 9*S, 3*S, 5*S); ctx.fillRect(cx + 5*S, cy + 9*S, 3*S, 5*S);
+        ctx.fillStyle = "rgba(90,170,255,0.95)";
+        ctx.fillRect(cx - 7*S, cy + 9*S, 1*S, 3*S); ctx.fillRect(cx + 6*S, cy + 9*S, 1*S, 3*S);
+      }
+    }
+
+    // damage marks
+    if (damaged) {
+      ctx.strokeStyle = red; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(cx - 12*S, cy - 14*S); ctx.lineTo(cx - 6*S, cy - 8*S); ctx.moveTo(cx - 6*S, cy - 14*S); ctx.lineTo(cx - 12*S, cy - 8*S); ctx.stroke();
+    }
+
+    const gearLabel = plane.gearDown ? "TREN DOWN" : "TREN UP";
+    centeredText(ctx, this.fontDial, gearLabel, plane.gearDown ? dim : amber, [cx, m.y + m.h - 20]);
+    if (game) {
+      const name = (SECONDARY[game.secondary] && SECONDARY[game.secondary][1]) || '';
+      centeredText(ctx, this.fontDial, name.toUpperCase().slice(0, 12), green, [cx, m.y + m.h - 8]);
+    }
+    if (plane.vehicleType !== 'apache' && plane.throttle > 0.9 && plane.fuel > 0) {
+      centeredText(ctx, this.fontDial, "POSTCOMB", "rgb(255,140,60)", [cx, m.y + 28]);
+    }
+    ctx.restore();
   }
 
   drawMfd(ctx, plane, target, game = null) {

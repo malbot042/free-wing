@@ -129,22 +129,6 @@ class Hud {
       drawLine(ctx, `rgba(255,255,255,${alpha})`, [cx + dx * inner, cy + dy * inner], [cx + dx * outer, cy + dy * outer],
         r > 0.6 ? 3 : 2);
     }
-    const p = game.plane, cam = game.camera;
-    const seen = cam.project(p.x, p.y, p.z);
-    if (seen && game.state === "flying") {
-      const [[x, y], depth] = seen;
-      const span = (cam.focal * C.WINGSPAN) / depth;
-      const pulse = 1 + 0.06 * Math.sin(game.time * 14);
-      for (const [scale, alpha] of [[0.66, 70], [0.5, 110], [0.36, 80]]) {
-        const w = span * scale * pulse, h = span * scale * 0.55 * pulse;
-        const lw = Math.max(2, Math.trunc(span * 0.03));
-        ctx.beginPath();
-        ctx.ellipse(x, y - span * 0.03, Math.max(1, w / 2 - lw / 2), Math.max(1, h / 2 - lw / 2), 0, 0, TAU);
-        ctx.strokeStyle = `rgba(245,248,255,${(alpha * level) / 255})`;
-        ctx.lineWidth = lw;
-        ctx.stroke();
-      }
-    }
   }
 
   /** Gun pipper where the shells will be in ~0.7 s, and a box on the locked target. */
@@ -363,11 +347,17 @@ class Hud {
     });
 
     const climb = settings.climbKey.charAt(0).toUpperCase() + settings.climbKey.slice(1);
-    const controls = [
+    const apache = settings.vehicle === 'apache';
+    const controls = apache ? [
+      `${climb}: morro arriba/abajo  ·  ←→: roll/vira  ·  W/S: colectivo  ·  Q/E: acelerar/frenar`,
+      "Morro abajo avanza, morro arriba retrocede  ·  A/D: yaw  ·  la velocidad se mantiene sola",
+      "Espacio: disparar  ·  X/Mayús+X: arma  ·  Tab/Mayús+Tab: blanco  ·  F: bengalas  ·  V: cambiar vista",
+      "Aterriza suave y activa P (parking) para rearmar  ·  T: visor NV  ·  ESC: pausa",
+    ] : [
       `${climb}: subir  ·  ${settings.diveKey}: bajar  ·  flechas laterales: girar  ·  W / S: motor`,
       "Mantén el morro arriba o abajo para el loop completo  ·  A/D: girar sobre el eje  ·  Q/E: tonel de esquiva",
-      "M: arma secundaria  ·  X: cambiar arma  ·  Tab: blanco  ·  F: bengalas  ·  V: cambiar vista",
-      "Para en la pista para repostar, rearmar y reparar  ·  I: instrumentos  ·  N: sonido  ·  P: pausa",
+      "M: arma secundaria  ·  X/Mayús+X: arma  ·  Tab/Mayús+Tab: blanco  ·  F: bengalas  ·  V: cambiar vista",
+      "Tren G para despegue/aterrizaje · P parking para rearmar  ·  T: visor NV  ·  ESC: pausa",
     ];
     const width = Math.min(660, C.WIDTH - 20);
     const boxTop = C.HEIGHT - 146;

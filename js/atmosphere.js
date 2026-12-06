@@ -17,10 +17,11 @@ class Look {
       mountain = mix(sc.mountain, [92, 62, 82], 0.55);
       tint = [1.0, 0.8, 0.66];
     } else if (night) {
-      sky = [6, 10, 26];
-      haze = [20, 26, 46];
-      mountain = [12, 14, 28];
-      tint = [0.24, 0.28, 0.42];
+      // Moonlit night: dark but still playable
+      sky = [14, 22, 48];
+      haze = [38, 48, 72];
+      mountain = [22, 28, 46];
+      tint = [0.42, 0.50, 0.72];
     }
     let fogScale = 1.0, farScale = 1.0;
     this.rain = weather === "lluvia";
@@ -35,6 +36,20 @@ class Look {
       tint = (tint || [1, 1, 1]).map((v) => v * 0.8);
       fogScale = 0.55;
       farScale = 0.75;
+    } else if (timeOfDay === "día") {
+      // Clear day: vivid blue sky and better visibility
+      sky = mix(sky, [45, 125, 235], 0.85);
+      haze = mix(haze, [160, 205, 250], 0.60);
+      fogScale = 1.35;
+      farScale = 1.2;
+    } else if (timeOfDay === "atardecer") {
+      // Clear dusk: keep warm sunset but a bit clearer
+      farScale = 1.05;
+      fogScale = 1.05;
+    } else if (timeOfDay === "noche") {
+      // Clear night: keep dark but visible enough
+      farScale = 1.0;
+      fogScale = 1.0;
     }
     this.skyTop = sky;
     this.haze = haze;

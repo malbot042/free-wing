@@ -28,6 +28,7 @@ class World {
     this.tiles = new Map();
     this.cornerHeights = new Map();
     this.runway = this.placeRunway();
+    this.helipad = this.placeHelipad();
     this.startMission(mission);
   }
 
@@ -50,6 +51,11 @@ class World {
       // Level the ground under and around the runway
       const t = smoothstep(0, RUNWAY_BLEND, this.runway.distance(x, z, RUNWAY_PAD));
       h = this.runway.y + (h - this.runway.y) * t;
+      // Level ground under helipad
+      if (this.helipad) {
+        const th = smoothstep(0, 35, Math.max(0, this.helipad.distance(x, z) - 20));
+        h = this.helipad.y + (h - this.helipad.y) * th;
+      }
       this.cornerHeights.set(key, h);
     }
     return h;
@@ -68,6 +74,16 @@ class World {
   slope(x, z) {
     const h = this.tileAt(x, z).heights;
     return (Math.max(...h) - Math.min(...h)) / this.size;
+  }
+
+  placeHelipad() {
+    const rw = this.runway;
+    const x = rw.x + rw.width / 2 + 55;
+    const z = rw.z - rw.length / 2 + 160;
+    return { x, y: rw.y, z, radius: 18,
+      contains(px, pz, margin = 0) { return Math.hypot(px - this.x, pz - this.z) <= this.radius + margin; },
+      distance(px, pz) { return Math.hypot(px - this.x, pz - this.z); }
+    };
   }
 
   /** The nearest spot to the origin where the whole strip fits on suitable ground. */
@@ -126,6 +142,26 @@ class World {
   /** Targets (alive or not) within `radius` metres horizontally. */
   targetsNear(x, z, radius) {
     return this.targets.filter((t) => Math.hypot(t.x - x, t.z - z) <= radius);
+  }
+
+  /** Destructible scenery objects (trees/houses) within radius. */
+  sceneryNear(x, z, radius) {
+    const out = [];
+    const ti = Math.floor(x / this.size), tj = Math.floor(z / this.size);
+    for (let i = ti - 2; i <= ti + 2; i++) {
+      for (let j = tj - 2; j <= tj + 2; j++) {
+        for (const obj of this.tile(i, j).objects) {
+          if (!obj.alive || obj.kind === 'cloud') continue;
+          if (Math.hypot(obj.x - x, obj.z - z) <= radius) out.push(obj);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** All destructible things (targets + scenery) within radius. */
+  destructiblesNear(x, z, radius) {
+    return this.targetsNear(x, z, radius).concat(this.sceneryNear(x, z, radius));
   }
 
   get targetsLeft() {

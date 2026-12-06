@@ -181,7 +181,7 @@ class Gun {
   static hits(start, b, world, effects, onDestroy) {
     const midX = (start[0] + b[0]) / 2, midZ = (start[2] + b[2]) / 2;
     const reach = Math.hypot(b[0] - start[0], b[2] - start[2]) / 2 + 20;
-    const targets = world.targetsNear(midX, midZ, reach).filter((t) => t.alive);
+    const targets = world.destructiblesNear(midX, midZ, reach).filter((t) => t.alive);
     const steps = 5;
     for (let k = 1; k <= steps; k++) {
       const u = k / steps;
@@ -221,7 +221,7 @@ class Gun {
 /** Full damage to a target hit directly, falling off with distance for the others around. */
 function splash(world, pos, radius, damage, onDestroy, direct = null) {
   const [x, y, z] = pos;
-  for (const t of world.targetsNear(x, z, radius + 15)) {
+  for (const t of world.destructiblesNear(x, z, radius + 15)) {
     if (!t.alive) continue;
     const dist = Math.max(0, dist3(t.center, pos) - t.radius);
     let amount;
@@ -234,7 +234,7 @@ function splash(world, pos, radius, damage, onDestroy, direct = null) {
 
 /** First [point, target] where the segment start→end meets a live target or the ground (target null). */
 function hitAlong(world, start, end, steps = 4) {
-  const targets = world.targetsNear((start[0] + end[0]) / 2, (start[2] + end[2]) / 2, dist3(start, end) / 2 + 20)
+  const targets = world.destructiblesNear((start[0] + end[0]) / 2, (start[2] + end[2]) / 2, dist3(start, end) / 2 + 20)
     .filter((t) => t.alive);
   for (let k = 1; k <= steps; k++) {
     const u = k / steps;
@@ -321,7 +321,7 @@ class Launcher {
         Launcher.explode(m, world, effects, onDestroy);
         return false;
       }
-      for (const t of world.targetsNear(x, z, 20)) {
+      for (const t of world.destructiblesNear(x, z, 20)) {
         if (t.alive && t.contains(x, y, z, 3.0)) {
           Launcher.explode(m, world, effects, onDestroy, t);
           return false;

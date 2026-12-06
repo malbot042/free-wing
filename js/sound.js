@@ -195,6 +195,21 @@ class Sound {
     s.lock = this.buffer(lock);
     n = N(0.9);
     s.chime = this.buffer(normalizeAudio(gen(n, (x) => (sin(880, x) + 0.6 * sin(1320, x)) * Math.exp(-x * 4)), 0.5));
+
+    // A-10 engine ignition/start: starter whine then combustion catch and rumble
+    n = N(1.8);
+    raw = noiseBuf(n);
+    low = lowpass(raw, 0.08);
+    let y2 = 0;
+    s.start = this.buffer(normalizeAudio(gen(n, (x, i) => {
+      y2 += 0.06 * (Math.random() * 2 - 1 - y2);
+      const spin = Math.min(1, x / 0.7);
+      const whine = (0.22 * sin(120 + 260 * spin, x) + 0.12 * sin(240 + 520 * spin, x)) * Math.exp(-x * 1.1);
+      const ignite = Math.max(0, Math.min(1, (x - 0.45) / 0.15));
+      const combust = (low[i] * 6 + y2 * 3) * ignite * Math.exp(-Math.max(0, x - 1.0) * 1.2);
+      const thump = Math.exp(-Math.max(0, x - 0.45) * 18) * sin(70, x) * 0.6;
+      return (whine + combust + thump) * Math.min(1, x / 0.02);
+    }), 0.85));
     return s;
   }
 

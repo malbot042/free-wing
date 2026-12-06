@@ -76,25 +76,32 @@ class Defenses {
     const p = game.plane, world = game.world, level = game.level;
     const target = new PlaneTarget(game);
     if (world.runway.distance(p.x, p.z) < C.RUNWAY_SAFE_RADIUS) shooting = false; // the airfield is a safe zone
+    for (const t of world.targets) t.updateMove(dt, world);
     for (const t of world.targets) {
-      if (!t.alive || !isDefense(t.kind)) continue;
+      if (!t.alive) continue;
+      const isTank = t.kind === 'vehicle';
+      if (!isDefense(t.kind) && !isTank) continue;
       const dx = p.x - t.x, dy = p.y - t.y, dz = p.z - t.z;
       const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
       t.aimYaw = Math.atan2(dx, dz);
       t.reload -= dt;
       if (!shooting || t.reload > 0) continue;
-      if (t.kind === "aaa" && dist < C.AAA_RANGE) {
-        if (t.burst === 0 && !Defenses.clearLine(world, t, p)) {
-          t.reload = 0.5; // look again in a moment
-          continue;
-        }
-        this.fireFlak(t, p, dist, level.spread);
-        t.burst += 1;
-        if (t.burst >= C.AAA_BURST) {
-          t.burst = 0;
-          t.reload = uniform(...C.AAA_RELOAD) * level.reload;
-        } else {
-          t.reload = 0.09;
+      if (t.kind === "aaa" || isTank) {
+        const range = isTank ? 1200 : C.AAA_RANGE;
+        if (dist < range) {
+          if (t.burst === 0 && !Defenses.clearLine(world, t, p)) {
+            t.reload = 0.5; // look again in a moment
+            continue;
+          }
+          this.fireFlak(t, p, dist, isTank ? level.spread * 1.4 : level.spread, isTank ? 0.35 : 1.0);
+          t.burst += 1;
+          const maxBurst = isTank ? 3 : C.AAA_BURST;
+          if (t.burst >= maxBurst) {
+            t.burst = 0;
+            t.reload = (isTank ? uniform(2.5, 4.0) : uniform(...C.AAA_RELOAD)) * level.reload;
+          } else {
+            t.reload = isTank ? 0.18 : 0.09;
+          }
         }
       } else if (t.kind === "sam" && dist < C.SAM_RANGE) {
         if (!Defenses.clearLine(world, t, p)) {
@@ -122,7 +129,7 @@ class Defenses {
   }
 
   /** A shell aimed where the plane will be, with a fuse set to burst there. */
-  fireFlak(t, p, dist, spread = 1.0) {
+  fireFlak(t, p, dist, spread = 1.0, dmgMult = 1.0) {
     const flight = dist / C.AAA_SPEED;
     const [vx, vy, vz] = p.velocity();
     const aim = [p.x + vx * flight, p.y + vy * flight + 0.5 * GRAVITY * flight * flight, p.z + vz * flight];
@@ -131,7 +138,7 @@ class Defenses {
     const s = C.AAA_SPREAD * spread;
     d = normalize([d[0] + uniform(-s, s), d[1] + uniform(-s, s), d[2] + uniform(-s, s)]);
     const fuse = flight + uniform(-0.12, 0.12);
-    this.shells.push([...start, d[0] * C.AAA_SPEED, d[1] * C.AAA_SPEED, d[2] * C.AAA_SPEED, 0, fuse]);
+    this.shells.push([...start, d[0] * C.AAA_SPEED, d[1] * C.AAA_SPEED, d[2] * C.AAA_SPEED, 0, fuse, dmgMult]);
   }
 
   moveFlak(dt, game) {
@@ -148,7 +155,8 @@ class Defenses {
         const d = dist3(s, [p.x, p.y, p.z]);
         game.sound.play("flak", 0.5 * Math.max(0.1, 1 - d / 1500));
         if (d < C.FLAK_RADIUS && game.state === "flying") {
-          game.planeHit((C.AAA_DAMAGE * (1 - d / C.FLAK_RADIUS) + 2) * game.level.damage);
+          const dmgMult = s[8] ?? 1.0;
+          game.planeHit((C.AAA_DAMAGE * (1 - d / C.FLAK_RADIUS) + 2) * game.level.damage * dmgMult);
         }
       } else if (s[1] >= world.height(s[0], s[2])) {
         flying.push(s);
