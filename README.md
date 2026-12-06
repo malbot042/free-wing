@@ -74,6 +74,7 @@ Cazas seleccionables para **combate aéreo (dogfight)**. En modos F-14/F-18 pred
 2. **Desierto:** dunas suaves y algún oasis con palmeras. Objetivos: una refinería y torres de petróleo.
 3. **Cañón:** una meseta surcada por cañones sinuosos con un río en el fondo. Chocar con una pared es estrellarte, pero también te cubren del fuego enemigo.
 4. **Islas Pacífico:** archipiélago tropical con agua, islas y bases costeras. Incluye **barcos** para hundir además de objetivos en tierra.
+5. **Misiones de entrenamiento:** objetivos por aeronave (Apache: radares, A-10: SAM, F-14/F-18: derribar 2 cazas).
 
 Los elementos del escenario (casas, árboles, objetivos) pueden **destruirse** y dejan restos/marca quemada.
 
